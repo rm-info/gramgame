@@ -263,6 +263,23 @@ function canonicalGroups(candidates, groups) {
 }
 
 /**
+ * Mots féminins courants qui commencent par une consonne : après un possessif,
+ * c'est « sa », jamais « son » (« son amie » reste correct : voyelle).
+ * Liste volontairement limitée aux mots sans ambiguïté de genre.
+ */
+const FEMININE_AFTER_POSSESSIVE = new Set(
+	(
+		'petite grande belle jolie nouvelle vieille meilleure première dernière chère longue grosse bonne mauvaise vraie seule ' +
+		'mère sœur tante grand-mère cousine fille femme maîtresse copine voisine maman mamie chatte chienne ' +
+		'chambre maison famille tête main voiture valise baguette chouette cage robe veste lettre lampe table poche bouche ' +
+		'jambe peluche trousse gomme règle montre boîte cuisine classe cape couverture fenêtre porte bicyclette ' +
+		'planche bague casquette chaussure chemise jupe mallette malle'
+	)
+		.split(/\s+/)
+		.filter((w) => w && !/^[aàâäeéèêëiîïoôöuùûüyh]/.test(w))
+);
+
+/**
  * Valide la sortie du LLM et la normalise : retourne { error } ou { blanks }
  * avec `correct` ramené à la forme exacte du candidat (casse, apostrophe).
  */
@@ -296,6 +313,17 @@ function validateExercise(ex, rule, numBlanks) {
 	}
 	for (let i = 1; i <= numBlanks; i++) {
 		if (!ex.text.includes(`{{${i}}}`)) return fail(`Marqueur manquant dans le texte : {{${i}}}.`);
+	}
+	// « son » devant un mot féminin qui commence par une consonne (« son petite
+	// chambre ») : le LLM a changé « sa » en « son » pour faire entrer le mot
+	// dans les candidats. On regénère.
+	for (const b of blanks) {
+		if (b.correct !== 'son') continue;
+		const m = ex.text.match(new RegExp(`\\{\\{${b.position}\\}\\}\\s+([^\\s,.;:!?»)]+)`));
+		const next = m ? normalizeWord(m[1]) : '';
+		if (FEMININE_AFTER_POSSESSIVE.has(next)) {
+			return fail(`Trou ${b.position} : « son ${m[1]} » est faux (« ${m[1]} » est féminin : « sa »). Ne place pas de trou « son » devant un mot féminin.`);
+		}
 	}
 	// Plusieurs confusions : chacune doit être travaillée (si assez de trous).
 	if (groups.length > 1 && numBlanks >= groups.length * 2) {
@@ -373,6 +401,7 @@ PROCESSUS À SUIVRE (très important) :
 ÉTAPE 3 — Remplace ces positions par \`{{1}}\`, \`{{2}}\`, …, \`{{${req.num_blanks}}}\` dans l'ordre. Pour chaque trou, fournis la bonne réponse (le candidat qui était là dans ton récit). Le marqueur remplace le mot ENTIER, apostrophe comprise (ex. « Elle {{3}} levée » pour « s'est »).
 
 ÉTAPE 4 — Self-check OBLIGATOIRE : pour chaque trou, le mot attendu doit être le seul correct, et les autres mots de sa confusion doivent être des erreurs que l'élève pourrait réellement faire (ils se prononcent pareil). Si aucun mot de la confusion n'est la réponse naturelle à cet endroit, le trou est mal placé — supprime-le.
+Ne modifie JAMAIS un mot de ton récit pour le faire entrer dans la liste des candidats : accord en genre et en nombre compris (si ton récit dit « sa chambre », ce n'est pas un trou « son » ; « son » ne va que devant un nom masculin, ou féminin commençant par une voyelle : « son amie »).
 
 EXEMPLES DE TROUS MAL PLACÉS (à ÉVITER absolument) :
 - "Il arrive {{?}} la gare." pour ou/où → MAUVAIS : on a besoin de "à la gare", ni "ou" ni "où" ne s'insère ici.
