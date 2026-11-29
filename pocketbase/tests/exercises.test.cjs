@@ -148,4 +148,17 @@ for (const g of Object.values(cj.POOLS)) for (const byDiff of Object.values(g)) 
   const s = gram.validateExercise({ text: 'Ils ne {{1}} pas là.', blanks: [{ position: 1, correct: 'sont' }] }, { candidates: ['son', 'sont'], groups: null }, 1);
   ok(s.text === 'Ils ne {{1}} pas là.', 'pas d’élision devant une consonne : ' + s.text);
 }
+// « son » devant un mot féminin à consonne : rejeté (le LLM a changé « sa » en « son »).
+{
+  const gram = require('./load.cjs')('gram.js');
+  const R = { candidates: ['on', 'ont', 'son', 'sont', 'et', 'es', 'est'], groups: [['on', 'ont'], ['son', 'sont'], ['et', 'es', 'est']] };
+  const bad = gram.validateExercise({ text: 'Harry regarde par la fenêtre de {{1}} petite chambre.', blanks: [{ position: 1, correct: 'son' }] }, R, 1);
+  ok(bad.error && /féminin/.test(bad.error), 'son petite chambre : rejeté');
+  const bad2 = gram.validateExercise({ text: 'Il appelle {{1}} mère, puis part.', blanks: [{ position: 1, correct: 'son' }] }, R, 1);
+  ok(bad2.error, 'son mère : rejeté (virgule après)');
+  for (const t of ['Il ouvre {{1}} album.', 'Elle appelle {{1}} amie.', 'Il range {{1}} petit lit.', 'Il prend {{1}} histoire préférée.']) {
+    ok(!gram.validateExercise({ text: t, blanks: [{ position: 1, correct: 'son' }] }, R, 1).error, t);
+  }
+  ok(!gram.validateExercise({ text: 'Les rues {{1}} petite et calmes.', blanks: [{ position: 1, correct: 'sont' }] }, R, 1).error, 'seul « son » est contrôlé');
+}
 console.log(fail ? `${fail} échec(s)` : 'tout OK'); if (fail) process.exit(1);
