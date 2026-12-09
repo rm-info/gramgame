@@ -13,7 +13,9 @@ export type VocabGenerator =
 	| 'vocab_groupes'
 	| 'vocab_tableau'
 	| 'vocab_contraire'
-	| 'vocab_suffixe';
+	| 'vocab_suffixe'
+	| 'vocab_decoupe'
+	| 'vocab_prefixes';
 
 export interface RuleConfig {
 	generator?: 'verb_groups' | 'llm_qcm' | 'conj_present' | 'llm_span' | 'llm_punctuation' | 'llm_transform' | VocabGenerator;
@@ -25,7 +27,7 @@ export interface RuleConfig {
 	focus?: string;
 	/** QCM : 'hide_highlight' = le mode difficile masque le passage [[ ]] ;
 	 *  vocabulaire : 'writing' = le mot est écrit au lieu d'être choisi. */
-	hard_mode?: 'hide_highlight' | 'writing';
+	hard_mode?: 'hide_highlight' | 'writing' | 'no_hint';
 	/** Consigne affichée en mode difficile. */
 	hard_consigne?: string;
 }
@@ -58,7 +60,7 @@ export interface BlankRow {
 	instruction?: string;
 	references?: string[];
 	options?: string[];
-	/** vocab (kind = intrus | tri | tableau | derive) : voir pb_hooks/lib/vocab.js. */
+	/** vocab (kind = intrus | tri | tableau | derive | decoupe | choix) : voir pb_hooks/lib/vocab.js. */
 	words?: string[];
 	word?: string;
 	family?: string;
@@ -67,6 +69,9 @@ export interface BlankRow {
 	base_nature?: string;
 	nature?: string;
 	from_noun?: boolean;
+	/** decoupe : « préfixe + radical » (absent en mode difficile) ; choix : préfixe proposé. */
+	structure?: string;
+	prefix?: string;
 }
 
 /** Données propres à un type d'exercice (ponctuation : mots affichés). */

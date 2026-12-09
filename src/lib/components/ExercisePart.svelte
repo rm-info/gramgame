@@ -59,7 +59,7 @@
 </script>
 
 {#if type === 'vocab'}
-	<p class="consigne">{text}{hardMode ? ' Écris le mot, sans faute.' : ''}</p>
+	<p class="consigne">{text}{hardMode && rule.config?.hard_mode === 'writing' ? ' Écris le mot, sans faute.' : ''}</p>
 	<VocabExercise items={rows} bind:responses writing={hardMode} {readonly} {results} {extra} />
 {:else if type === 'transform'}
 	<p class="consigne">

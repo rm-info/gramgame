@@ -52,6 +52,8 @@ export interface PaperItem {
 	base_nature?: string;
 	nature?: string;
 	from_noun?: boolean;
+	structure?: string;
+	prefix?: string;
 }
 
 export interface PaperPart extends PartSummary {

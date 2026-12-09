@@ -60,8 +60,8 @@
 	);
 	// Transformations : mode difficile = écrire soi-même la phrase transformée.
 	const writingMode = $derived(rule?.rule_type === 'transform');
-	// Vocabulaire (contraire, suffixe) : mode difficile = écrire le mot au lieu de le choisir.
-	const vocabWriting = $derived(rule?.rule_type === 'vocab' && rule.config?.hard_mode === 'writing');
+	// Vocabulaire : contraire, suffixe = écrire le mot au lieu de le choisir ; découpage = sans indice.
+	const vocabWriting = $derived(rule?.rule_type === 'vocab' && !!rule.config?.hard_mode);
 	const hardAvailable = $derived(severalGroups || hideHighlightMode || writingMode || vocabWriting);
 	const hardActive = $derived(hardMode && hardAvailable);
 	// Verrouillé dès la première réponse (sinon on pourrait « tricher » en
@@ -100,7 +100,8 @@
 
 	const unit = $derived(unitFor(ruleType, rule?.config?.generator));
 	const vocabKind = $derived(ruleType === 'vocab' ? (exercise?.blanks[0]?.kind ?? '') : '');
-	// Tableau : plusieurs cases par ligne, on annonce les lignes.
+	// Tableau, préfixes : plusieurs cases par ligne, on annonce les lignes.
+	const byRows = $derived(vocabKind === 'tableau' || vocabKind === 'choix');
 	const tableRows = $derived(new Set((exercise?.blanks ?? []).map((b) => b.row)).size);
 	// Ponctuation : réponses indexées par mot (pas par trou) ; on compte les phrases.
 	const isPunct = $derived(ruleType === 'punctuation');
@@ -122,7 +123,7 @@
 		const requested = maxParam > 0 ? maxParam : exercise.num_blanks;
 		const effective = Math.max(1, Math.min(requested, exercise.num_blanks));
 		// Ponctuation, tri par familles, tableau : l'exercice entier, pas de version courte.
-		if (ruleType === 'punctuation' || vocabKind === 'tri' || vocabKind === 'tableau') {
+		if (ruleType === 'punctuation' || vocabKind === 'tri' || byRows) {
 			return { text: exercise.text, blanks: exercise.blanks };
 		}
 		// QCM, GNS : on garde simplement les N premières questions.
@@ -375,7 +376,7 @@
 				</div>
 				<p class="muted">
 					{#if ruleType !== 'vocab'}Thème : <em>{exercise.theme}</em> ·{/if} Niveau : {exercise.grade_level} ·
-					{isPunct ? sentenceCount : vocabKind === 'tableau' ? tableRows : view.blanks.length} {unit}
+					{isPunct ? sentenceCount : byRows ? tableRows : view.blanks.length} {unit}
 					{#if view.blanks.length < exercise.num_blanks}
 						<span class="muted">(version courte sur {exercise.num_blanks} possibles)</span>
 					{/if}
@@ -406,7 +407,11 @@
 					</label>
 					<p class="muted small">
 						{#if vocabWriting}
-							{hardMode ? 'Attention à l’orthographe : un accent oublié compte faux.' : 'Tu choisis le bon mot parmi trois propositions.'}
+							{#if vocabKind === 'decoupe'}
+								{hardMode ? 'À toi de voir s’il y a un préfixe, un suffixe, ou les deux.' : 'Pour chaque mot, on te dit ce qu’il faut chercher : préfixe, suffixe ou les deux.'}
+							{:else}
+								{hardMode ? 'Attention à l’orthographe : un accent oublié compte faux.' : 'Tu choisis le bon mot parmi trois propositions.'}
+							{/if}
 						{:else if writingMode}
 							{hardMode
 								? "Ta phrase est d'abord vérifiée par l'appli (ponctuation, négation…), puis corrigée par l'IA."
@@ -506,6 +511,10 @@
 							? 'Range tous les mots pour valider.'
 							: vocabKind === 'tableau'
 								? 'Remplis toutes les cases pour valider.'
+							: vocabKind === 'decoupe'
+								? 'Découpe tous les mots pour valider.'
+							: vocabKind === 'choix'
+								? 'Coche au moins un préfixe par mot pour valider.'
 							: ruleType === 'vocab' && hardActive
 								? 'Écris tous les mots pour valider.'
 							: ruleType === 'qcm' || ruleType === 'vocab' || (ruleType === 'transform' && !hardActive)

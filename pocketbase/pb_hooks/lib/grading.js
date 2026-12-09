@@ -20,7 +20,7 @@ function hardModeAllowed(rule) {
 	return (
 		rule.rule_type === 'multiple_choice' ||
 		rule.rule_type === 'transform' ||
-		(rule.config && (rule.config.hard_mode === 'hide_highlight' || rule.config.hard_mode === 'writing'))
+		(rule.config && (rule.config.hard_mode === 'hide_highlight' || rule.config.hard_mode === 'writing' || rule.config.hard_mode === 'no_hint'))
 	);
 }
 
