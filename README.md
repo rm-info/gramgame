@@ -163,6 +163,17 @@ Un élève peut être lié à plusieurs parents et plusieurs profs (collection `
 
 `/suivi` (parents, profs, admin) : pour chaque élève lié, dernière activité, nombre d'exercices sur 7 jours, moyennes 7 et 30 jours, maîtrise par notion (**acquis** si la moyenne des 3 dernières tentatives atteint 80 % avec au moins 2 tentatives, **en cours** entre 50 et 80 %, **à retravailler** en dessous), points faibles sur 30 jours (catégories ratées plus d'une fois sur trois : confusion, groupe du verbe, signe de ponctuation…) et dernières tentatives. Les chiffres sont calculés par le serveur (`/api/gram/suivi`, `pb_hooks/lib/suivi.js`) pour les seuls élèves liés : l'adresse mail des familles n'est jamais exposée.
 
+### Historique et copies corrigées
+
+Chaque exercice rendu garde sa correction détaillée (`attempts.per_blank`, migration `1795900000_attempts_per_blank.js`). `/historique` liste les exercices d'un élève, du plus récent au plus ancien, avec un filtre par notion et par période (7 jours, 30 jours, tout). Un clic ouvre la **copie corrigée** telle que l'élève l'a vue : ses réponses, les bonnes réponses, les explications, le détail par règle et l'appréciation.
+
+- L'élève y accède par « Mes exercices » (menu et accueil) et peut refaire l'exercice.
+- Un parent ou un prof y accède depuis `/suivi` : dernières tentatives, nom d'une notion, « Voir tous ses exercices ».
+- **Droits vérifiés par le serveur** (`pb_hooks/lib/history.js`) : l'élève lui-même, un parent ou un prof avec un lien accepté, un prof qui a l'élève dans une de ses classes, l'admin. Sinon, 404. La collection `attempts` reste lisible par son seul propriétaire.
+- Routes : `GET /api/gram/attempts?student=&rule=&days=&page=` et `GET /api/gram/attempts/{id}`.
+- **Exercices faits avant cette version** : la correction est recalculée sans IA à partir des réponses. Les réponses que l'IA avait jugées (écriture libre, mots du tableau absents du lexique) apparaissent « à vérifier », et un message le signale. La note d'origine est conservée.
+- L'élève est prévenu quand il accepte un lien ou rejoint une classe : la personne pourra voir ses exercices, ses réponses et ses notes.
+
 ### Classes
 
 Un prof (ou un admin) crée ses classes dans `/suivi` (« Mes classes »). Chaque classe a un **code de 6 caractères** généré par le serveur, sans caractères ambigus (pas de 0/O, 1/I/L), par ex. `K7XQ2M`. L'élève le saisit dans son profil (« Mes classes ») et rejoint la classe tout de suite, sans validation (casse, espaces et tirets ignorés). « Nouveau code » invalide l'ancien ; les élèves déjà inscrits restent. Le prof peut renommer, supprimer une classe ou en retirer un élève ; l'élève peut la quitter. Collections `classes` (le code n'est lisible que par le prof) et `class_members` (créée seulement via `POST /api/gram/classes/join`, limité à 10 essais/min par IP). Limites : 30 classes par prof, 60 élèves par classe, 10 classes par élève.

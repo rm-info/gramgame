@@ -36,7 +36,7 @@
 		last_activity: string | null;
 		notions: Notion[];
 		weak_points: { rule_id: string; rule_name: string; label: string; ok: number; total: number; pct: number }[];
-		recent: { date: string; rule_id: string; rule_name: string; score: number; score_total: number; hard_mode: boolean }[];
+		recent: { id: string; date: string; rule_id: string; rule_name: string; score: number; score_total: number; hard_mode: boolean }[];
 	}
 
 	const STATUS: Record<Notion['status'], { label: string; order: number }> = {
@@ -113,6 +113,9 @@
 	function shortDate(iso: string): string {
 		return new Date(iso.replace(' ', 'T')).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 	}
+
+	const historyHref = (student: string, rule?: string) =>
+		`${base}/historique?eleve=${encodeURIComponent(student)}${rule ? `&notion=${encodeURIComponent(rule)}` : ''}`;
 
 	const note = (score: number, total: number) => (total ? ((score / total) * 20).toFixed(1) : '—');
 </script>
@@ -201,7 +204,7 @@
 								{#each sortedNotions(s) as n (n.rule_id)}
 									<li>
 										<span class="status status-{n.status}">{STATUS[n.status].label}</span>
-										<span class="notion-name">{n.name}</span>
+										<a class="notion-name" href={historyHref(s.id, n.rule_id)}>{n.name}</a>
 										<span class="muted notion-meta">
 											{n.avg_last3_pct} % (3 dernières) · {n.attempts} fois{#if n.hard_attempts}, dont {n.hard_attempts}
 												en mode difficile{/if} · {ago(n.last_date)}
@@ -228,12 +231,17 @@
 							<ul class="recent">
 								{#each s.recent as r, i (i)}
 									<li>
-										<span class="muted">{shortDate(r.date)}</span>
-										<span class="recent-name">{r.rule_name}{#if r.hard_mode} <span class="tag">difficile</span>{/if}</span>
-										<span class="recent-note">{note(r.score, r.score_total)}/20</span>
+										<a class="recent-row" href={`${base}/historique/${r.id}`}>
+											<span class="muted">{shortDate(r.date)}</span>
+											<span class="recent-name">{r.rule_name}{#if r.hard_mode} <span class="tag">difficile</span>{/if}</span>
+											<span class="recent-note">{note(r.score, r.score_total)}/20</span>
+										</a>
 									</li>
 								{/each}
 							</ul>
+							<a class="all-link" href={historyHref(s.id)}
+								>Voir tous ses exercices ({s.attempts_total}) et les copies corrigées →</a
+							>
 						</div>
 					</div>
 				{/if}
@@ -349,10 +357,33 @@
 		color: var(--color-error);
 	}
 	.weak li,
-	.recent li {
+	.recent-row {
 		display: flex;
 		justify-content: space-between;
 		gap: 8px;
+		color: inherit;
+		text-decoration: none;
+		padding: 2px 4px;
+		margin: 0 -4px;
+		border-radius: var(--radius-sm, 6px);
+	}
+	.recent-row:hover {
+		background: rgba(47, 93, 177, 0.06);
+	}
+	.recent-row .recent-name {
+		text-decoration: underline;
+		text-decoration-color: rgba(47, 93, 177, 0.35);
+		text-underline-offset: 2px;
+	}
+	a.notion-name {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: rgba(47, 93, 177, 0.35);
+		text-underline-offset: 2px;
+	}
+	.all-link {
+		font-size: 0.92em;
+		font-weight: 500;
 	}
 	.weak-score {
 		color: var(--color-error);

@@ -11,6 +11,8 @@
 //   POST /api/gram/classes/join { code }         l'élève rejoint une classe (auth)
 //   POST /api/gram/classes/{id}/code             nouveau code de classe     (auth)
 //   GET  /api/gram/suivi                         tableau de suivi           (auth)
+//   GET  /api/gram/attempts?student=&rule=&days=&page=   historique d'un élève (auth)
+//   GET  /api/gram/attempts/{id}                 copie corrigée d'un exercice (auth)
 //
 // Le login final se fait côté client avec le SDK :
 //   pb.collection('users').authWithOTP(otpId, code)
@@ -294,6 +296,8 @@ routerAdd(
 		attempt.set('per_rule_breakdown', breakdown);
 		attempt.set('hard_mode', hardMode);
 		attempt.set('appreciation', appreciation);
+		// Copie corrigée, pour l'historique (élève, parents, profs).
+		attempt.set('per_blank', grading.per_blank);
 
 		try {
 			e.app.save(attempt);
@@ -706,6 +710,59 @@ routerAdd(
 			class_name: klass.getString('name'),
 			teacher_username: klass.getString('teacher_username')
 		});
+	},
+	$apis.requireAuth('users')
+);
+
+// ────────────────────────────────────────────────────────────────────────────
+// Historique des exercices : l'élève, ses parents et profs liés, l'admin.
+// ────────────────────────────────────────────────────────────────────────────
+routerAdd(
+	'GET',
+	'/api/gram/attempts',
+	(e) => {
+		const h = require(`${__hooks}/lib/history.js`);
+		const q = e.request.url.query();
+		const studentId = q.get('student') || e.auth.id;
+		if (!h.canSeeStudent(e.app, e.auth, studentId)) return e.json(404, { error: 'Élève introuvable.' });
+		let student;
+		try {
+			student = e.app.findRecordById('users', studentId);
+		} catch (_) {
+			return e.json(404, { error: 'Élève introuvable.' });
+		}
+		const out = h.listAttempts(e.app, studentId, {
+			rule: q.get('rule'),
+			days: q.get('days'),
+			page: q.get('page'),
+			perPage: q.get('perPage')
+		});
+		out.student = { id: student.id, username: student.getString('username'), grade_level: student.getString('grade_level') };
+		if (Number(q.get('page') || 1) <= 1) out.rules = h.workedRules(e.app, studentId);
+		return e.json(200, out);
+	},
+	$apis.requireAuth('users')
+);
+
+routerAdd(
+	'GET',
+	'/api/gram/attempts/{id}',
+	(e) => {
+		const h = require(`${__hooks}/lib/history.js`);
+		let attempt;
+		try {
+			attempt = e.app.findRecordById('attempts', e.request.pathValue('id'));
+		} catch (_) {
+			return e.json(404, { error: 'Exercice introuvable.' });
+		}
+		// Même réponse que « introuvable » : on ne révèle pas qu'il existe.
+		if (!h.canSeeStudent(e.app, e.auth, attempt.getString('user'))) return e.json(404, { error: 'Exercice introuvable.' });
+		try {
+			return e.json(200, h.attemptDetail(e.app, attempt, e.app.logger()));
+		} catch (err) {
+			e.app.logger().warn('Copie illisible', 'attempt', attempt.id, 'error', String((err && err.message) || err));
+			return e.json(404, { error: 'Exercice introuvable.' });
+		}
 	},
 	$apis.requireAuth('users')
 );

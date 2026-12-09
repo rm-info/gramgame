@@ -92,6 +92,7 @@
 				/>
 				<button type="submit" disabled={busy || !code.trim()}>Rejoindre</button>
 			</div>
+			<p class="muted small">Ton professeur pourra voir tes exercices, tes réponses et tes notes.</p>
 		</form>
 
 		{#if msg}<p class="ok">{msg}</p>{/if}
@@ -100,6 +101,10 @@
 </div>
 
 <style>
+	.small {
+		font-size: 0.88em;
+		margin: 6px 0 0;
+	}
 	ul {
 		list-style: none;
 		margin: 0;

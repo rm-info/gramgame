@@ -136,6 +136,7 @@
 			<ul class="attempts">
 				{#each attempts as a (a.id)}
 					<li>
+						<a class="attempt-link" href={`${base}/historique/${a.id}`}>
 						<div class="attempt-main">
 							<span class="rule">
 								{a.exercise?.rule?.display_name ?? a.exercise?.rule_id ?? '—'}
@@ -146,9 +147,11 @@
 							<span class="note">{noteFromScore(a.score, a.score_total)}/20</span>
 							<span class="muted">{formatDate(a.completed_at)}</span>
 						</div>
+						</a>
 					</li>
 				{/each}
 			</ul>
+			<a href={`${base}/historique`}>Voir tous mes exercices et mes copies corrigées →</a>
 		{/if}
 	</div>
 </section>
@@ -171,6 +174,19 @@
 		list-style: none;
 		padding: 0;
 		margin: 0;
+	}
+	.attempt-link {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		flex: 1;
+		min-width: 0;
+		color: inherit;
+		text-decoration: none;
+	}
+	.attempt-link:hover .rule {
+		text-decoration: underline;
 	}
 	.attempts li {
 		display: flex;
