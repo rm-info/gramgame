@@ -36,7 +36,9 @@
 		'vocab_groupes',
 		'vocab_tableau',
 		'vocab_contraire',
-		'vocab_suffixe'
+		'vocab_suffixe',
+		'vocab_decoupe',
+		'vocab_prefixes'
 	];
 
 	interface RuleExample {

@@ -106,7 +106,7 @@ function publicPart(rule, exercise, hardMode, rng) {
 		const vocab = require(`${__hooks}/lib/vocab.js`);
 		out.text = exercise.text;
 		// Le tableau garde l'ordre de ses lignes ; le reste est mélangé pour chaque élève.
-		const tableau = blanks.length && blanks[0].kind === 'tableau';
+		const tableau = blanks.length && (blanks[0].kind === 'tableau' || blanks[0].kind === 'choix');
 		out.items = vocab.publicItems(tableau ? blanks : shuffled(blanks, rng), hardMode, rng);
 		const extra = exercise.extra || {};
 		out.extra = {};
@@ -121,7 +121,7 @@ function partCount(ruleType, blanks) {
 	const list = Array.isArray(blanks) ? blanks : [];
 	if (ruleType === 'punctuation') return list.filter((b) => ['.', '?', '!'].indexOf(b.correct) >= 0).length;
 	// Tableau de vocabulaire : on compte les lignes (plusieurs cases par ligne).
-	if (ruleType === 'vocab' && list.length && list[0].kind === 'tableau') return new Set(list.map((b) => b.row)).size;
+	if (ruleType === 'vocab' && list.length && (list[0].kind === 'tableau' || list[0].kind === 'choix')) return new Set(list.map((b) => b.row)).size;
 	return list.length;
 }
 

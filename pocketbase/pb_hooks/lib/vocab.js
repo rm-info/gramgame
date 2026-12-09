@@ -11,12 +11,17 @@
 //   vocab_tableau    — compléter nom / verbe / adjectif (/ adverbe)
 //   vocab_contraire  — former le contraire avec un préfixe (QCM ou écrit)
 //   vocab_suffixe    — former un adverbe en -ment ou un adjectif (QCM ou écrit)
+//   vocab_decoupe    — couper un mot entre préfixe, radical et suffixe
+//   vocab_prefixes   — cocher les préfixes qui forment un vrai mot avec une base
 //
 // Une question (« blank ») selon kind :
 //   intrus  : { words[], correct, family, explanation }
 //   tri     : { word, family, correct = family }        (extra.groups = nb de familles)
 //   tableau : { row, base, base_nature, nature, correct, accepted[], family }
 //   derive  : { target, base, correct, accepted[], options[], explanation, category }
+//   decoupe : { word, correct = « in|connu », accepted[], structure, explanation, category }
+//             réponse de l'élève : les morceaux séparés par « | »
+//   choix   : { row, base, prefix, word, correct = oui | non, explanation }
 
 const D = require(`${__hooks}/lib/vocab_data.js`);
 
@@ -122,11 +127,57 @@ function parsePrefixSets(lines) {
 	});
 }
 
+const PART_NAMES = { p: 'préfixe', r: 'radical', s: 'suffixe' };
+
+/** « dé- mont -able / … » → { word, alts: [[{t, s}]] }. */
+function parseDecoupes(lines) {
+	return lines.map((line) => {
+		const i = line.indexOf('|');
+		const tier = Number(line.slice(0, i));
+		const alts = line
+			.slice(i + 1)
+			.split('/')
+			.map((alt) =>
+				alt
+					.trim()
+					.split(/\s+/)
+					.map((tok) => {
+						if (tok.endsWith('-')) return { t: 'p', s: tok.slice(0, -1) };
+						if (tok.startsWith('-')) return { t: 's', s: tok.slice(1) };
+						return { t: 'r', s: tok };
+					})
+			);
+		const word = alts[0].map((x) => x.s).join('');
+		for (const a of alts) {
+			if (a.map((x) => x.s).join('') !== word) throw new Error(`Lexique : découpages différents dans « ${line} »`);
+			if (a.filter((x) => x.t === 'r').length !== 1) throw new Error(`Lexique : il faut un radical dans « ${line} »`);
+		}
+		return { tier, word, alts };
+	});
+}
+
+function parseBases(lines) {
+	return lines.map((line) => {
+		const parts = line.split('|').map((p) => p.trim());
+		return {
+			tier: Number(parts[0]),
+			base: parts[1],
+			valid: parts[2].split(/\s+/).map((x) => {
+				const [p, w] = x.split(':');
+				return { prefix: p, word: w };
+			}),
+			wrong: parts[3].split(/\s+/).filter(Boolean)
+		};
+	});
+}
+
 const LEX = {
 	families: parseFamilies(D.FAMILIES),
 	contraires: parseContraires(D.CONTRAIRES),
 	suffixes: parseSuffixes(D.SUFFIXES),
-	prefixSets: parsePrefixSets(D.PREFIX_SETS)
+	prefixSets: parsePrefixSets(D.PREFIX_SETS),
+	decoupes: parseDecoupes(D.DECOUPES || []),
+	bases: parseBases(D.BASES || [])
 };
 
 // Familles « voisines » : le piège de l'une est un mot de l'autre (jour / jeu,
@@ -253,7 +304,9 @@ const CONSIGNES = {
 	vocab_prefixe: "Dans chaque liste, trouve l'intrus : le mot qui n'a pas de préfixe.",
 	vocab_tableau: 'Complète le tableau avec des mots de la même famille que le mot donné.',
 	vocab_contraire: 'Forme le contraire de chaque mot avec un préfixe.',
-	vocab_suffixe: 'Forme le mot demandé en ajoutant un suffixe.'
+	vocab_suffixe: 'Forme le mot demandé en ajoutant un suffixe.',
+	vocab_decoupe: 'Découpe chaque mot : sépare le préfixe et le suffixe du radical. Touche entre deux lettres pour couper.',
+	vocab_prefixes: 'Pour chaque mot, coche les préfixes qui forment un vrai mot, et rien que ceux-là.'
 };
 
 /** Bornes du nombre de questions demandé, selon l'exercice. */
@@ -263,7 +316,9 @@ const COUNT_RANGE = {
 	vocab_groupes: [8, 16],
 	vocab_tableau: [3, 10],
 	vocab_contraire: [3, 20],
-	vocab_suffixe: [3, 20]
+	vocab_suffixe: [3, 20],
+	vocab_decoupe: [4, 20],
+	vocab_prefixes: [2, 8]
 };
 
 function clampCount(generator, n) {
@@ -406,6 +461,80 @@ function genDerive(list, n, tier, recent, rng) {
 	}));
 }
 
+/** « in|vis|ible » à partir des morceaux. */
+const joinParts = (alt) => alt.map((x) => x.s).join('|');
+const structureOf = (alt) => alt.map((x) => PART_NAMES[x.t]).join(' + ');
+
+function decoupeExplanation(it) {
+	const a = it.alts[0];
+	const bits = a.map((x) =>
+		x.t === 'p' ? `${x.s}\u2011 est un préfixe` : x.t === 's' ? `\u2011${x.s} est un suffixe` : `« ${x.s} » est le radical`
+	);
+	let out = `${it.word} = ${a.map((x) => x.s).join(' + ')} : ${bits.join(', ')}.`;
+	if (it.alts.length > 1) out += ` On accepte aussi : ${it.alts.slice(1).map((x) => x.map((y) => y.s).join(' | ')).join(' ; ')}.`;
+	return out;
+}
+
+function genDecoupe(n, tier, recent, rng) {
+	const pool = LEX.decoupes.filter((x) => x.tier <= tier);
+	const items = take(drawOrder(pool, tier, recent, (x) => x.word, rng), n);
+	return items.map((it, i) => {
+		const a = it.alts[0];
+		const hasP = a.some((x) => x.t === 'p');
+		const hasS = a.some((x) => x.t === 's');
+		return {
+			position: i + 1,
+			kind: 'decoupe',
+			word: it.word,
+			correct: joinParts(a),
+			accepted: it.alts.map(joinParts),
+			structure: structureOf(a),
+			explanation: decoupeExplanation(it),
+			category: hasP && hasS ? 'préfixe et suffixe' : hasP ? 'préfixe' : 'suffixe'
+		};
+	});
+}
+
+/** 6 préfixes par mot de base : 2 à 4 qui forment un vrai mot, les autres non. */
+function genPrefixes(n, tier, recent, rng) {
+	const r = rng || Math.random;
+	const pool = LEX.bases.filter((x) => x.tier <= tier);
+	const bases = take(drawOrder(pool, tier, recent, (x) => x.base, rng), n);
+	const blanks = [];
+	bases.forEach((b, row) => {
+		const v = Math.max(6 - b.wrong.length, Math.min(b.valid.length, 2 + Math.floor(r() * 3)));
+		const good = shuffle(b.valid, rng).slice(0, v);
+		const bad = shuffle(b.wrong, rng).slice(0, 6 - good.length);
+		const opts = shuffle(
+			good.map((g) => ({ prefix: g.prefix, word: g.word, ok: true })).concat(bad.map((p) => ({ prefix: p, word: p + b.base, ok: false }))),
+			rng
+		);
+		for (const o of opts) {
+			blanks.push({
+				position: blanks.length + 1,
+				kind: 'choix',
+				row: row + 1,
+				base: b.base,
+				prefix: o.prefix,
+				word: o.word,
+				correct: o.ok ? 'oui' : 'non',
+				explanation: o.ok ? `${o.prefix}\u2011 + ${b.base} = ${o.word}.` : `« ${o.word} » n'existe pas.`
+			});
+		}
+	});
+	return blanks;
+}
+
+/** Réponse de découpage normalisée : « in|connu » (morceaux non vides, lettres du mot). */
+function normCuts(given, word) {
+	const parts = String(given == null ? '' : given)
+		.split('|')
+		.map((x) => x.trim())
+		.filter(Boolean);
+	if (parts.length < 2 || parts.join('') !== word) return '';
+	return parts.join('|');
+}
+
 /**
  * Génère un exercice.
  *   req : { grade_level, num_blanks }
@@ -426,6 +555,8 @@ function generate(rule, req, ctx, rng) {
 	}
 	if (gen === 'vocab_contraire') return { text: CONSIGNES[gen], blanks: genDerive(LEX.contraires, n, tier, recent, rng), extra: null };
 	if (gen === 'vocab_suffixe') return { text: CONSIGNES[gen], blanks: genDerive(LEX.suffixes, n, tier, recent, rng), extra: null };
+	if (gen === 'vocab_decoupe') return { text: CONSIGNES[gen], blanks: genDecoupe(n, tier, recent, rng), extra: null };
+	if (gen === 'vocab_prefixes') return { text: CONSIGNES[gen], blanks: genPrefixes(n, tier, recent, rng), extra: null };
 	throw new Error(`Générateur de vocabulaire inconnu : ${gen}`);
 }
 
@@ -435,6 +566,7 @@ function seenKeys(blanks) {
 	for (const b of Array.isArray(blanks) ? blanks : []) {
 		if (!b) continue;
 		if (b.kind === 'intrus' && b.family && /-$/.test(b.family)) out.push(b.correct);
+		else if (b.kind === 'decoupe') out.push(b.word);
 		else if (b.family) out.push(b.family);
 		else if (b.base) out.push(b.base);
 	}
@@ -602,6 +734,18 @@ function gradeVocab(exercise, responses, writing, cfg, logger) {
 			} else {
 				pending.push({ entry, position: b.position, given, base: b.base, base_nature: b.base_nature, nature: b.nature, accepted: acc });
 			}
+		} else if (b.kind === 'decoupe') {
+			const cut = normCuts(given, b.word);
+			entry.given = cut || null;
+			entry.context = b.word;
+			entry.explanation = b.explanation || '';
+			const acc = Array.isArray(b.accepted) && b.accepted.length ? b.accepted : [b.correct];
+			entry.ok = !!cut && acc.includes(cut);
+		} else if (b.kind === 'choix') {
+			entry.given = given === 'oui' || given === 'non' ? given : null;
+			entry.context = `${b.prefix}- + ${b.base}`;
+			entry.explanation = b.explanation || '';
+			entry.ok = entry.given === b.correct;
 		} else {
 			// derive : contraire / suffixe
 			const acc = Array.isArray(b.accepted) && b.accepted.length ? b.accepted : [b.correct];
@@ -652,7 +796,7 @@ function gradeVocab(exercise, responses, writing, cfg, logger) {
 	let score = 0;
 	for (const e of per_blank) if (e.ok) score++;
 	// Détail dans l'ordre du tableau (nom, verbe, adjectif, adverbe), puis le reste.
-	const ORDER = ['nom', 'verbe', 'adjectif', 'adverbe', 'contraire', 'adverbe en -ment'];
+	const ORDER = ['nom', 'verbe', 'adjectif', 'adverbe', 'contraire', 'adverbe en -ment', 'préfixe', 'suffixe', 'préfixe et suffixe'];
 	const cats = Object.keys(per_cat).sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99);
 	const breakdown = {};
 	for (const cat of cats) {
@@ -673,7 +817,7 @@ function gradeVocab(exercise, responses, writing, cfg, logger) {
 
 /**
  * Sujet sans réponses (évaluations). rng : mélange propre à l'élève.
- *   writing : contraire / suffixe écrits (pas de propositions)
+ *   writing : mode difficile (contraire / suffixe écrits ; découpage sans indice)
  */
 function publicItems(blanks, writing, rng) {
 	return blanks.map((b) => {
@@ -682,6 +826,13 @@ function publicItems(blanks, writing, rng) {
 		if (b.kind === 'tableau') {
 			return { position: b.position, kind: b.kind, row: b.row, base: b.base, base_nature: b.base_nature, nature: b.nature };
 		}
+		if (b.kind === 'decoupe') {
+			// Mode difficile : on ne dit pas s'il y a un préfixe, un suffixe ou les deux.
+			const it = { position: b.position, kind: b.kind, word: b.word };
+			if (!writing) it.structure = b.structure;
+			return it;
+		}
+		if (b.kind === 'choix') return { position: b.position, kind: b.kind, row: b.row, base: b.base, prefix: b.prefix };
 		const it = { position: b.position, kind: 'derive', target: b.target, base: b.base };
 		if (b.from_noun) it.from_noun = true;
 		if (!writing) it.options = shuffle(b.options || [], rng);
@@ -704,5 +855,6 @@ module.exports = {
 	gradeVocab,
 	publicItems,
 	contraireExplanation,
-	suffixeExplanation
+	suffixeExplanation,
+	normCuts
 };

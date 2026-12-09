@@ -8,7 +8,9 @@ export const VOCAB_RANGE: Record<string, [number, number]> = {
 	vocab_groupes: [8, 16],
 	vocab_tableau: [3, 10],
 	vocab_contraire: [3, 20],
-	vocab_suffixe: [3, 20]
+	vocab_suffixe: [3, 20],
+	vocab_decoupe: [4, 20],
+	vocab_prefixes: [2, 8]
 };
 
 const VOCAB_UNIT: Record<string, string> = {
@@ -17,7 +19,9 @@ const VOCAB_UNIT: Record<string, string> = {
 	vocab_groupes: 'mots',
 	vocab_tableau: 'lignes',
 	vocab_contraire: 'mots',
-	vocab_suffixe: 'mots'
+	vocab_suffixe: 'mots',
+	vocab_decoupe: 'mots',
+	vocab_prefixes: 'mots'
 };
 
 export const isVocab = (generator: string | undefined | null) => !!generator && generator in VOCAB_RANGE;
@@ -41,6 +45,7 @@ export function countRange(ruleType: string | undefined, generator?: string | nu
 export function vocabHardLabel(generator: string | undefined | null): string | null {
 	if (generator === 'vocab_contraire') return 'tu écris toi-même le contraire, sans propositions.';
 	if (generator === 'vocab_suffixe') return 'tu écris toi-même le mot, sans propositions.';
+	if (generator === 'vocab_decoupe') return "on ne te dit pas s'il y a un préfixe, un suffixe ou les deux.";
 	return null;
 }
 

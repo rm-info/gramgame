@@ -5,14 +5,14 @@
 
 	/**
 	 * Exercices de vocabulaire (familles de mots, préfixes, suffixes).
-	 * kind des questions : intrus | tri | tableau | derive.
+	 * kind des questions : intrus | tri | tableau | derive | decoupe | choix.
 	 *  - readonly + results : copie corrigée ;
 	 *  - readonly sans results : corrigé (sujet avec les réponses, pour l'auteur).
 	 */
 	interface Props {
 		items: BlankRow[];
 		responses: Record<number, string | null>;
-		/** Contraire / suffixe : mot écrit au lieu du QCM. */
+		/** Mode difficile : contraire / suffixe écrits ; découpage sans indice. */
 		writing?: boolean;
 		readonly?: boolean;
 		results?: PerBlank[] | null;
@@ -80,6 +80,50 @@
 		return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([row, cells]) => ({ row, cells }));
 	});
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+	// ── Découpage ──────────────────────────────────────────────────────────
+	// Réponse : les morceaux séparés par « | » (« in|vis|ible »).
+	const letters = (w: string | undefined) => Array.from(w ?? '');
+	/** Coupures (après la lettre i) d'un découpage « in|connu ». */
+	function cutsOf(value: string | null | undefined): Set<number> {
+		const out = new Set<number>();
+		if (!value) return out;
+		let n = 0;
+		const parts = value.split('|');
+		for (let i = 0; i < parts.length - 1; i++) {
+			n += Array.from(parts[i]).length;
+			out.add(n - 1);
+		}
+		return out;
+	}
+	function toggleCut(it: BlankRow, i: number) {
+		if (readonly) return;
+		const cuts = cutsOf(responses[it.position]);
+		if (cuts.has(i)) cuts.delete(i);
+		else cuts.add(i);
+		const ls = letters(it.word);
+		let cur = '';
+		const parts: string[] = [];
+		ls.forEach((l, k) => {
+			cur += l;
+			if (cuts.has(k) && k < ls.length - 1) {
+				parts.push(cur);
+				cur = '';
+			}
+		});
+		parts.push(cur);
+		responses[it.position] = parts.length > 1 ? parts.join('|') : null;
+	}
+	const pretty = (v: string | null | undefined) => (v ? v.split('|').join(' | ') : '—');
+
+	// ── Préfixes possibles ─────────────────────────────────────────────────
+	/** Cocher un préfixe : les autres de la ligne passent à « non » (réponse donnée). */
+	function pick(it: BlankRow) {
+		if (readonly) return;
+		const next = responses[it.position] === 'oui' ? 'non' : 'oui';
+		for (const b of items) if (b.row === it.row && !responses[b.position]) responses[b.position] = 'non';
+		responses[it.position] = next;
+	}
 </script>
 
 {#if kind === 'intrus'}
@@ -211,6 +255,86 @@
 						<div class="tcell empty"><span class="clabel">{cap(col)}</span>—</div>
 					{/if}
 				{/each}
+			</div>
+		{/each}
+	</div>
+{:else if kind === 'decoupe'}
+	<ol class="vlist">
+		{#each items as it (it.position)}
+			{@const r = resultFor(it.position)}
+			{@const value = answerKey ? it.correct : readonly ? (r?.given ?? null) : responses[it.position]}
+			{@const cuts = cutsOf(value)}
+			{@const ls = letters(it.word)}
+			<li class:ok={r?.ok === true} class:ko={r?.ok === false}>
+				{#if it.structure && (!writing || readonly)}
+					<p class="muted small">{it.structure}</p>
+				{/if}
+				<div
+					class="word-cut"
+					class:right={readonly && (answerKey || r?.ok)}
+					class:wrong={readonly && r && !r.ok}
+					role="group"
+					aria-label={`Mot ${it.position} : ${it.word}`}
+				>
+					{#each ls as l, i (i)}
+						<span class="letter">{l}</span>
+						{#if i < ls.length - 1}
+							<button
+								type="button"
+								class="gap"
+								class:cut={cuts.has(i)}
+								disabled={readonly}
+								aria-pressed={cuts.has(i)}
+								aria-label={`Couper après « ${ls.slice(0, i + 1).join('')} »`}
+								onclick={() => toggleCut(it, i)}
+							></button>
+						{/if}
+					{/each}
+				</div>
+				{#if readonly && (r || answerKey)}
+					<div class="feedback">
+						{#if r}<span>{r.ok ? '✓' : '✗'}</span>{/if}
+						{#if r && !r.ok}Réponse : <strong>{pretty(it.correct || r.correct)}</strong>.{/if}
+						{r?.explanation || it.explanation || ''}
+					</div>
+				{/if}
+			</li>
+		{/each}
+	</ol>
+{:else if kind === 'choix'}
+	<div class="choix">
+		{#each rows as { row, cells } (row)}
+			{@const base = cells[0]?.base ?? ''}
+			<div class="choix-row">
+				<p class="base"><strong>{base}</strong></p>
+				<div class="chips" role="group" aria-label={`Préfixes pour « ${base} »`}>
+					{#each cells as it (it.position)}
+						{@const r = resultFor(it.position)}
+						{@const v = answerKey ? it.correct : readonly ? (r?.given ?? null) : responses[it.position]}
+						{@const isWord = it.correct === 'oui'}
+						<button
+							type="button"
+							class="chip pchip"
+							class:chosen={!readonly && v === 'oui'}
+							class:right={readonly && isWord && (answerKey || v === 'oui')}
+							class:missed={readonly && !answerKey && isWord && v !== 'oui'}
+							class:wrong={readonly && !isWord && v === 'oui'}
+							disabled={readonly}
+							aria-pressed={v === 'oui'}
+							onclick={() => pick(it)}
+							><span class="check" aria-hidden="true">{v === 'oui' ? '☑' : '☐'}</span><b>{it.prefix}</b>{base}</button
+						>
+					{/each}
+				</div>
+				{#if readonly && (answerKey || cells.some((c) => resultFor(c.position)))}
+					{@const good = cells.filter((c) => c.correct === 'oui')}
+					{@const bad = cells.filter((c) => c.correct === 'non')}
+					{@const allOk = !answerKey && cells.every((c) => resultFor(c.position)?.ok)}
+					<p class="feedback" class:okc={allOk} class:koc={!answerKey && !allOk}>
+						{#if !answerKey}{allOk ? '✓ ' : '✗ '}{/if}Vrais mots : {good.map((c) => c.word || `${c.prefix}${base}`).join(', ')}.
+						{#if bad.length}N'existent pas : {bad.map((c) => c.word || `${c.prefix}${base}`).join(', ')}.{/if}
+					</p>
+				{/if}
 			</div>
 		{/each}
 	</div>
@@ -483,6 +607,96 @@
 	.small {
 		font-size: 0.9em;
 		margin: 0 0 6px;
+	}
+	/* Découpage : on touche entre deux lettres pour couper. */
+	.word-cut {
+		display: inline-flex;
+		align-items: stretch;
+		flex-wrap: nowrap;
+		font-family: var(--font-serif);
+		font-size: 1.6em;
+		line-height: 1.6;
+		padding: 2px 10px;
+		border-radius: var(--radius-sm, 6px);
+		border: 1px solid var(--color-border);
+		background: var(--color-surface);
+		max-width: 100%;
+	}
+	.word-cut.right {
+		border-color: var(--color-success);
+		background: rgba(46, 139, 87, 0.1);
+	}
+	.word-cut.wrong {
+		border-color: var(--color-error);
+		background: rgba(184, 51, 60, 0.08);
+	}
+	.letter {
+		pointer-events: none;
+	}
+	.gap {
+		width: 16px;
+		margin: 0 -6px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		position: relative;
+		z-index: 1;
+		cursor: pointer;
+		min-height: 0;
+	}
+	.gap:hover:not(:disabled)::after {
+		content: '';
+		position: absolute;
+		left: 7px;
+		top: 20%;
+		bottom: 20%;
+		border-left: 2px dashed var(--color-primary);
+	}
+	.gap.cut {
+		margin: 0 2px;
+	}
+	.gap.cut::after,
+	.gap.cut:hover:not(:disabled)::after {
+		content: '';
+		position: absolute;
+		left: 6px;
+		top: 8%;
+		bottom: 8%;
+		border-left: 3px solid var(--color-error);
+	}
+	.word-cut.right .gap.cut::after {
+		border-left-color: var(--color-success);
+	}
+	.gap:disabled {
+		cursor: default;
+		background: transparent;
+	}
+	/* Préfixes : une ligne par mot de base. */
+	.choix {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4, 16px);
+	}
+	.pchip b {
+		color: var(--color-primary);
+	}
+	.pchip.chosen b,
+	.pchip.right b,
+	.pchip.wrong b {
+		color: inherit;
+	}
+	.check {
+		margin-right: 4px;
+		font-family: var(--font-sans, sans-serif);
+	}
+	.chip.missed {
+		border: 2px dashed var(--color-success);
+	}
+	.feedback.okc {
+		color: var(--color-success);
+	}
+	.feedback.koc {
+		color: var(--color-error);
 	}
 	@media (max-width: 640px) {
 		.thead {

@@ -171,7 +171,11 @@
 	function hardLabel(r: RuleOption | undefined): string | null {
 		if (!r) return null;
 		if (r.rule_type === 'transform') return 'Écriture libre (corrigée par l’IA) au lieu du QCM';
-		if (r.rule_type === 'vocab') return r.config?.hard_mode === 'writing' ? 'Mot à écrire au lieu de 3 propositions' : null;
+		if (r.rule_type === 'vocab') {
+			if (r.config?.hard_mode === 'writing') return 'Mot à écrire au lieu de 3 propositions';
+			if (r.config?.hard_mode === 'no_hint') return 'Sans dire s’il y a un préfixe, un suffixe ou les deux';
+			return null;
+		}
 		if (r.config?.hard_mode === 'hide_highlight') return 'Mode difficile : rien n’est surligné';
 		if (r.rule_type === 'multiple_choice' && hasSeveralGroups(r)) return 'Mode difficile : tous les mots proposés dans chaque trou';
 		return null;
@@ -405,6 +409,10 @@
 			return `${b.context ?? ''} : « ${given} », attendu « ${b.correct} »`;
 		}
 		if (b.kind === 'tri') return `« ${b.context} » ${b.ok ? 'bien rangé' : b.given ? 'mal rangé' : 'pas rangé'} (famille de « ${b.correct} »)`;
+		if (b.kind === 'choix') {
+			const g = b.given === 'oui' ? 'coché' : b.given === 'non' ? 'pas coché' : '(pas de réponse)';
+			return `${b.context} : ${g}, ${b.correct === 'oui' ? 'il fallait le cocher' : 'il ne fallait pas le cocher'}`;
+		}
 		if (b.kind === 'intrus') return `${b.context} : « ${given} », intrus « ${b.correct} »`;
 		const where = b.context ? `${b.context} — ` : `${type === 'qcm' || type === 'span' || type === 'transform' ? 'Question' : 'Trou'} ${b.position} : `;
 		return `${where}« ${given} »${b.correct ? `, attendu « ${b.correct} »` : ''}`;

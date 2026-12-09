@@ -33,6 +33,26 @@ for (const s of LEX.prefixSets) {
 	ok(s.words.length >= 3 && s.intrus.length >= 2, `série ${s.prefix}`);
 	for (const w of s.words) ok(w.base && w.w.endsWith(w.base.slice(-3)), `préfixe ${w.w}:${w.base}`);
 }
+// Découpages : morceaux = mot, au plus un préfixe et un suffixe, radical présent
+for (const d of LEX.decoupes) {
+	ok([1, 2, 3].includes(d.tier), `palier découpe ${d.word}`);
+	for (const a of d.alts) {
+		const types = a.map((x) => x.t).join('');
+		ok(/^p?rs?$/.test(types) && types !== 'r', `découpe ${d.word} : ${types}`);
+		ok(a.every((x) => x.s.length >= 1), `morceau vide ${d.word}`);
+	}
+	ok(/^[a-zàâäçéèêëîïôöùûüœ]+$/.test(d.word), `mot bizarre ${d.word}`);
+}
+ok(new Set(LEX.decoupes.map((d) => d.word)).size === LEX.decoupes.length, 'découpes en double');
+ok(LEX.decoupes.filter((d) => d.tier === 1).length >= 20, 'assez de découpes au palier 1');
+// Bases : préfixe + base = mot (sauf élisions déclarées), faux préfixes distincts des vrais
+for (const b of LEX.bases) {
+	ok(b.valid.length >= 2 && b.wrong.length >= 2 && b.valid.length + b.wrong.length >= 6, `base ${b.base}`);
+	for (const x of b.valid) ok(x.word === x.prefix + b.base, `base ${b.base} : ${x.prefix} ${x.word}`);
+	const vp = new Set(b.valid.map((x) => x.prefix));
+	for (const p of b.wrong) ok(!vp.has(p), `faux préfixe aussi vrai : ${b.base} ${p}`);
+}
+ok(LEX.bases.filter((b) => b.tier === 1).length >= 8, 'assez de bases au palier 1');
 ok(LEX.families.length >= 100, `assez de familles : ${LEX.families.length}`);
 const nb = (t) => LEX.families.filter((f) => f.tier <= t && f.all.length >= 4 && f.traps.length).length;
 ok(nb(1) >= 15, `intrus palier 1 : ${nb(1)}`);
@@ -47,7 +67,7 @@ ok(/féminin/.test(v.suffixeExplanation({ target: 'adverbe', base: 'lent', answe
 ok(/\u2011eux/.test(v.suffixeExplanation({ target: 'adjectif', base: 'courage', answers: ['courageux'] })), '-eux');
 
 // ── Génération (tous niveaux, tous types)
-const gens = ['vocab_intrus', 'vocab_prefixe', 'vocab_groupes', 'vocab_tableau', 'vocab_contraire', 'vocab_suffixe'];
+const gens = ['vocab_intrus', 'vocab_prefixe', 'vocab_groupes', 'vocab_tableau', 'vocab_contraire', 'vocab_suffixe', 'vocab_decoupe', 'vocab_prefixes'];
 for (const grade of ['CE2', 'CM1', 'CM2', '6e']) {
 	for (const gen of gens) {
 		for (const n of [3, 8, 12, 16, 20]) {
@@ -79,6 +99,21 @@ for (const grade of ['CE2', 'CM1', 'CM2', '6e']) {
 				ok(bl.length === v.clampCount(gen, n) || (grade === 'CE2' && bl.length >= 15), `${gen} ${grade} nombre ${bl.length}`);
 				ok(new Set(bl.map((b) => b.base + b.target)).size === bl.length, `${gen} ${grade} pas de doublon`);
 				for (const b of bl) ok(b.options.length === 3 && b.options[0] === b.correct && b.explanation, `${gen} options`);
+			}
+			if (gen === 'vocab_decoupe') {
+				ok(bl.length === v.clampCount(gen, n) || (grade === 'CE2' && bl.length >= 20), `découpe ${grade} nombre ${bl.length}`);
+				ok(new Set(bl.map((b) => b.word)).size === bl.length, 'découpe sans doublon');
+				for (const b of bl) ok(b.accepted.includes(b.correct) && b.structure && b.category && b.explanation, `découpe ${b.word}`);
+			}
+			if (gen === 'vocab_prefixes') {
+				const rows = new Set(bl.map((b) => b.row));
+				ok(rows.size === v.clampCount(gen, n), `préfixes ${grade} lignes ${rows.size}`);
+				for (const r of rows) {
+					const line = bl.filter((b) => b.row === r);
+					const oui = line.filter((b) => b.correct === 'oui').length;
+					ok(line.length === 6 && oui >= 2 && oui <= 4 + (6 - 4), `préfixes ligne ${line[0].base} : ${line.length} / ${oui}`);
+					ok(new Set(line.map((b) => b.prefix)).size === 6, `préfixes uniques ${line[0].base}`);
+				}
 			}
 		}
 	}
@@ -132,6 +167,25 @@ ok(v.gradeVocab(ex(der), { 1: 'inhabile' }, true, null).score === 1, 'autre rép
 res = v.gradeVocab(ex([{ position: 1, kind: 'derive', target: 'adverbe', base: 'fier', correct: 'fièrement', accepted: ['fièrement'], options: [], explanation: '' }]), { 1: 'fierement' }, true, null);
 ok(res.score === 0 && /accents/.test(res.per_blank[0].feedback), 'accent en écriture');
 
+// découpe
+const dec = [{ position: 1, kind: 'decoupe', word: 'invisible', correct: 'in|vis|ible', accepted: ['in|vis|ible', 'in|visible'], structure: 'x', explanation: 'x', category: 'préfixe et suffixe' }];
+ok(v.gradeVocab(ex(dec), { 1: 'in|visible' }, false, null).score === 1, 'découpe : autre découpage accepté');
+ok(v.gradeVocab(ex(dec), { 1: ' in | vis | ible ' }, false, null).score === 1, 'découpe : espaces');
+res = v.gradeVocab(ex(dec), { 1: 'inv|isible' }, false, null);
+ok(res.score === 0 && res.per_blank[0].given === 'inv|isible', 'découpe fausse');
+res = v.gradeVocab(ex(dec), { 1: 'invisible' }, false, null);
+ok(res.score === 0 && res.per_blank[0].given === null, 'découpe sans coupure = pas répondu');
+ok(v.gradeVocab(ex(dec), { 1: 'in|vis|ibles' }, false, null).per_blank[0].given === null, 'découpe : lettres modifiées rejetées');
+// choix de préfixes
+const ch = [
+	{ position: 1, kind: 'choix', row: 1, base: 'porter', prefix: 're', word: 'reporter', correct: 'oui' },
+	{ position: 2, kind: 'choix', row: 1, base: 'porter', prefix: 'mal', word: 'malporter', correct: 'non' }
+];
+res = v.gradeVocab(ex(ch), { 1: 'oui', 2: 'oui' }, false, null);
+ok(res.score === 1 && res.per_blank[1].ok === false, 'choix : faux préfixe coché');
+ok(v.gradeVocab(ex(ch), { 1: 'oui', 2: 'non' }, false, null).score === 2, 'choix tout juste');
+ok(v.gradeVocab(ex(ch), {}, false, null).score === 0, 'choix non répondu = faux');
+
 // ── Sujet public : aucune réponse
 const pub = JSON.stringify(v.publicItems(v.generate({ config: { generator: 'vocab_contraire' } }, { grade_level: 'CM2', num_blanks: 5 }).blanks, true));
 ok(!/correct|accepted|options|explanation/.test(pub), 'sujet écrit sans réponses');
@@ -139,6 +193,13 @@ const tabPub = JSON.stringify(v.publicItems(v.generate({ config: { generator: 'v
 ok(!/correct|accepted|family/.test(tabPub), 'tableau public sans réponses');
 const triPub = JSON.stringify(v.publicItems(v.generate({ config: { generator: 'vocab_groupes' } }, { grade_level: 'CM2', num_blanks: 10 }).blanks, false));
 ok(!/family|correct/.test(triPub), 'tri public sans familles');
+
+const decGen = v.generate({ config: { generator: 'vocab_decoupe' } }, { grade_level: 'CM2', num_blanks: 6 }).blanks;
+ok(!/correct|accepted|explanation|category|structure/.test(JSON.stringify(v.publicItems(decGen, true))), 'découpe difficile : ni réponse ni indice');
+const decPub = v.publicItems(decGen, false);
+ok(decPub.every((x) => x.structure) && !/correct|accepted|\|/.test(JSON.stringify(decPub)), 'découpe normale : indice seulement');
+const chPub = JSON.stringify(v.publicItems(v.generate({ config: { generator: 'vocab_prefixes' } }, { grade_level: 'CM2', num_blanks: 3 }).blanks, false));
+ok(!/correct|word|explanation|oui|non"/.test(chPub), 'préfixes publics sans réponses');
 
 console.log(fail ? `${fail} échec(s)` : 'vocab : OK');
 process.exit(fail ? 1 : 0);
