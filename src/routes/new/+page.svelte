@@ -9,12 +9,13 @@
 	import { activeUsername } from '$lib/active-username.svelte';
 	import { profileState, GRADE_LEVELS } from '$lib/profile.svelte';
 	import { generateExercise } from '$lib/api/generate';
+	import { unitFor, countRange } from '$lib/vocab';
 
 	interface RuleOption {
 		id: string;
 		display_name: string;
 		short_description: string;
-		rule_type: 'multiple_choice' | 'free_text' | 'qcm' | 'span' | 'punctuation' | 'transform';
+		rule_type: 'multiple_choice' | 'free_text' | 'qcm' | 'span' | 'punctuation' | 'transform' | 'vocab';
 		category: string;
 		config: { generator?: string } | null;
 	}
@@ -23,6 +24,7 @@
 		{ id: 'orthographe', label: 'Orthographe' },
 		{ id: 'grammaire', label: 'Grammaire' },
 		{ id: 'conjugaison', label: 'Conjugaison' },
+		{ id: 'vocabulaire', label: 'Vocabulaire' },
 		{ id: '', label: 'Autres' }
 	];
 
@@ -34,7 +36,7 @@
 		num_blanks: number;
 		created_at: string;
 		verified: boolean;
-		rule: { display_name: string; rule_type?: string } | null;
+		rule: { display_name: string; rule_type?: string; config?: { generator?: string } } | null;
 	}
 
 	let rules = $state<RuleOption[]>([]);
@@ -110,7 +112,7 @@
 				sort: '-created',
 				expand: 'rule',
 				fields:
-					'id,rule,theme,grade_level,num_blanks,created,verified,expand.rule.id,expand.rule.display_name,expand.rule.rule_type'
+					'id,rule,theme,grade_level,num_blanks,created,verified,expand.rule.id,expand.rule.display_name,expand.rule.rule_type,expand.rule.config'
 			})
 			.then((res) => {
 				pastExercises = res.items.map(mapExercise) as unknown as PastExercise[];
@@ -125,20 +127,31 @@
 	});
 
 	const selectedRule = $derived(rules.find((r) => r.id === ruleId) ?? null);
-	// La liste de verbes (groupes) est tirée au sort : pas de thème, pas d'IA.
-	const needsTheme = $derived(selectedRule?.config?.generator !== 'verb_groups');
-	const unitLabel = $derived(unitOf(selectedRule?.rule_type));
-	// Ponctuation : un texte de 15 phrases au plus.
-	const maxCount = $derived(selectedRule?.rule_type === 'punctuation' ? 15 : 30);
+	// Liste de verbes (groupes), vocabulaire : tirés au sort, pas de thème, pas d'IA.
+	const isVocab = $derived(selectedRule?.rule_type === 'vocab');
+	const needsTheme = $derived(selectedRule?.config?.generator !== 'verb_groups' && !isVocab);
+	const unitLabel = $derived(unitFor(selectedRule?.rule_type, selectedRule?.config?.generator));
+	// Ponctuation : un texte de 15 phrases au plus ; vocabulaire : selon l'exercice.
+	const range = $derived(countRange(selectedRule?.rule_type, selectedRule?.config?.generator));
+	const minCount = $derived(range[0]);
+	const maxCount = $derived(range[1]);
 	$effect(() => {
 		if (numBlanks > maxCount) numBlanks = maxCount;
+		if (numBlanks < minCount) numBlanks = minCount;
 	});
 
-	function unitOf(type: string | undefined): string {
-		if (type === 'qcm') return 'questions';
-		if (type === 'span' || type === 'punctuation' || type === 'transform') return 'phrases';
-		return 'trous';
+	/** Unité d'un exercice déjà généré (num_blanks = nombre de cases / de mots). */
+	function pastUnit(rule: PastExercise['rule']): string {
+		if (rule?.rule_type === 'punctuation') return 'signes';
+		const gen = rule?.config?.generator;
+		if (gen === 'vocab_tableau') return 'cases';
+		return unitFor(rule?.rule_type, gen);
 	}
+	/** Pas de version courte : ponctuation, tri par familles, tableau. */
+	const fixedLength = (rule: PastExercise['rule']) =>
+		rule?.rule_type === 'punctuation' ||
+		rule?.config?.generator === 'vocab_groupes' ||
+		rule?.config?.generator === 'vocab_tableau';
 	const rulesByCategory = $derived(
 		CATEGORIES.map((c) => ({
 			...c,
@@ -252,7 +265,12 @@
 						<option value={level}>{level}</option>
 					{/each}
 				</select>
-				{#if selectedRule?.config?.generator === 'verb_groups' || selectedRule?.config?.generator === 'conj_present'}
+				{#if isVocab}
+					<p class="muted rule-desc">
+						Le niveau règle la difficulté des mots (CE2, CM1, puis CM2 et 6e). Les exercices de
+						vocabulaire viennent d'un lexique vérifié : pas d'IA, pas de thème.
+					</p>
+				{:else if selectedRule?.config?.generator === 'verb_groups' || selectedRule?.config?.generator === 'conj_present'}
 					<p class="muted rule-desc">
 						Le niveau règle aussi la difficulté des verbes proposés{selectedRule?.config
 							?.generator === 'verb_groups'
@@ -266,14 +284,14 @@
 				<label for="num">
 					Nombre de {unitLabel} : <strong>{numBlanks}</strong>
 				</label>
-				<input id="num" type="range" min="3" max={maxCount} bind:value={numBlanks} />
+				<input id="num" type="range" min={minCount} max={maxCount} bind:value={numBlanks} />
 			</div>
 
 			<button type="submit" disabled={submitting || (needsTheme && !theme.trim())}>
 				{submitting ? 'Le prof prépare ton exercice…' : 'Générer'}
 			</button>
 
-			{#if submitting}
+			{#if submitting && needsTheme}
 				<p class="muted">
 					Cela prend en général 30 secondes à 1 minute (parfois 2 ou 3 pour un long texte) : l'IA écrit ton texte sur mesure et le serveur le vérifie. Tu peux laisser la page ouverte et revenir plus tard : l'exercice sera aussi dans ta liste.
 				</p>
@@ -315,16 +333,16 @@
 							</div>
 							<div class="muted past-sub">
 								{ex.num_blanks}
-								{ex.rule?.rule_type === 'punctuation' ? 'signes' : unitOf(ex.rule?.rule_type)} · {ex.grade_level} ·
+								{pastUnit(ex.rule)} · {ex.grade_level} ·
 								{formatDate(ex.created_at)}
 							</div>
 						</div>
 						<div class="past-controls">
-							{#if ex.num_blanks > minBlanks && ex.rule?.rule_type !== 'punctuation'}
+							{#if ex.num_blanks > minBlanks && !fixedLength(ex.rule)}
 								<label class="trous-picker">
 									<span
 										>Faire <strong>{selected}</strong>/{ex.num_blanks}
-										{unitOf(ex.rule?.rule_type)}</span
+										{pastUnit(ex.rule)}</span
 									>
 									<input
 										type="range"

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import VocabExercise from '$lib/components/VocabExercise.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
@@ -337,6 +338,27 @@
 		<div class="card stack">
 			<h1>Oups</h1>
 			<p class="error">{loadError}</p>
+		</div>
+	{:else if exercise && rule && ruleType === 'vocab'}
+		<header class="stack">
+			{#if exercise.evaluation}
+				<a href={`${base}/evaluations/${exercise.evaluation}`} class="back">← Retour à l'évaluation</a>
+			{:else}
+				<a href={`${base}/exercise/${exercise.id}`} class="back">← Retour à l'exercice</a>
+			{/if}
+			<h1>{rule.display_name}</h1>
+			<p class="muted">Niveau : {exercise.grade_level}</p>
+		</header>
+		<aside class="card">
+			Les exercices de vocabulaire sont tirés d'un lexique écrit et vérifié à la main : ils ne se
+			modifient pas ici. Pour un autre tirage, {exercise.evaluation
+				? 'utilise « Regénérer » dans l’évaluation'
+				: 'génère un nouvel exercice'}.
+		</aside>
+		<div class="card stack">
+			<h2>Corrigé</h2>
+			<p class="consigne">{exercise.text}</p>
+			<VocabExercise items={exercise.blanks} responses={{}} readonly writing={rule.config?.hard_mode === 'writing'} extra={exercise.extra} />
 		</div>
 	{:else if exercise && rule}
 		<header class="stack">

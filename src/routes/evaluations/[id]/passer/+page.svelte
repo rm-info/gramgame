@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { unitFor } from '$lib/vocab';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -210,8 +211,7 @@
 		busy = false;
 	}
 
-	const UNIT: Record<string, string> = { qcm: 'questions', span: 'phrases', punctuation: 'phrases', transform: 'phrases' };
-	const unitOf = (t: string) => UNIT[t] ?? 'trous';
+	const unitOf = (t: string, gen?: string) => unitFor(t, gen);
 </script>
 
 <section class="container stack">
@@ -234,7 +234,7 @@
 				<ul class="parts-summary">
 					{#each view.parts as p, i (p.exercise_id)}
 						<li>
-							<span>Partie {i + 1} · <strong>{p.rule_name}</strong> <span class="muted">({p.count} {unitOf(p.rule_type)})</span></span>
+							<span>Partie {i + 1} · <strong>{p.rule_name}</strong> <span class="muted">({p.count} {unitOf(p.rule_type, p.generator)})</span></span>
 							<span class="muted">{p.points} pts</span>
 						</li>
 					{/each}

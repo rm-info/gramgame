@@ -5,18 +5,27 @@ import type { RecordModel } from 'pocketbase';
  * (noms de champs historiques : rule_id, created_at, created_by_username…).
  */
 
-export type RuleType = 'multiple_choice' | 'free_text' | 'qcm' | 'span' | 'punctuation' | 'transform';
+export type RuleType = 'multiple_choice' | 'free_text' | 'qcm' | 'span' | 'punctuation' | 'transform' | 'vocab';
+
+export type VocabGenerator =
+	| 'vocab_intrus'
+	| 'vocab_prefixe'
+	| 'vocab_groupes'
+	| 'vocab_tableau'
+	| 'vocab_contraire'
+	| 'vocab_suffixe';
 
 export interface RuleConfig {
-	generator?: 'verb_groups' | 'llm_qcm' | 'conj_present' | 'llm_span' | 'llm_punctuation' | 'llm_transform';
+	generator?: 'verb_groups' | 'llm_qcm' | 'conj_present' | 'llm_span' | 'llm_punctuation' | 'llm_transform' | VocabGenerator;
 	targets?: string[];
 	check?: string;
 	highlight?: boolean;
 	balance?: boolean;
 	pool?: string;
 	focus?: string;
-	/** QCM : 'hide_highlight' = le mode difficile masque le passage [[ ]]. */
-	hard_mode?: 'hide_highlight';
+	/** QCM : 'hide_highlight' = le mode difficile masque le passage [[ ]] ;
+	 *  vocabulaire : 'writing' = le mot est écrit au lieu d'être choisi. */
+	hard_mode?: 'hide_highlight' | 'writing';
 	/** Consigne affichée en mode difficile. */
 	hard_consigne?: string;
 }
@@ -49,12 +58,24 @@ export interface BlankRow {
 	instruction?: string;
 	references?: string[];
 	options?: string[];
+	/** vocab (kind = intrus | tri | tableau | derive) : voir pb_hooks/lib/vocab.js. */
+	words?: string[];
+	word?: string;
+	family?: string;
+	row?: number;
+	base?: string;
+	base_nature?: string;
+	nature?: string;
+	from_noun?: boolean;
 }
 
 /** Données propres à un type d'exercice (ponctuation : mots affichés). */
 export interface ExerciseExtra {
 	words?: string[];
 	proper_nouns?: string[];
+	/** vocab : nombre de familles à former (tri), colonnes du tableau. */
+	groups?: number;
+	columns?: string[];
 }
 
 export interface RuleInfo {

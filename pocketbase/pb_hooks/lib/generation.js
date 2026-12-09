@@ -27,8 +27,8 @@ function generateExercise(app, auth, body, opts) {
 		examples: g.jsonField(ruleRecord, 'examples'),
 		config: g.jsonField(ruleRecord, 'config') || {}
 	};
-	// Liste de verbes tirée au sort : ni thème ni LLM.
-	const noLlm = rule.config.generator === 'verb_groups';
+	// Liste de verbes tirée au sort, vocabulaire (lexique écrit à la main) : ni thème ni LLM.
+	const noLlm = rule.config.generator === 'verb_groups' || rule.rule_type === 'vocab';
 
 	const reqError = g.validateGenerateRequest(body, { needTheme: !noLlm });
 	if (reqError) return { status: 400, error: reqError };
@@ -54,6 +54,30 @@ function generateExercise(app, auth, body, opts) {
 		if (err && err.providerStatus !== undefined) providerStatus = err.providerStatus;
 		else if (!err || !err.invalid) logger.error('Génération : erreur inattendue', 'error', lastError);
 	};
+
+	if (rule.rule_type === 'vocab') {
+		// Familles de mots, préfixes, suffixes : lib/vocab.js, sans IA.
+		const vocab = require(`${__hooks}/lib/vocab.js`);
+		try {
+			// Mots des derniers exercices de l'auteur sur cette notion : tirés en dernier.
+			const recent = new Set();
+			try {
+				const recs = app.findRecordsByFilter('exercises', 'owner = {:u} && rule = {:r}', '-created', 4, 0, { u: auth.id, r: rule.id });
+				for (const r of recs) for (const k of vocab.seenKeys(g.jsonField(r, 'blanks'))) recent.add(k);
+			} catch (err) {
+				logger.warn('Mots récents introuvables', 'error', String(err));
+			}
+			const out = vocab.generate(rule, body, { recent });
+			blanks = out.blanks;
+			exerciseText = out.text;
+			extra = out.extra || null;
+			// Pas de thème (champ obligatoire) : le lexique tient lieu de thème.
+			theme = 'Lexique';
+			llmModel = 'lexique';
+		} catch (err) {
+			onError(err);
+		}
+	}
 
 	if (rule.rule_type === 'transform') {
 		// Transformations de phrases : lib/transform.js (retries inclus).
