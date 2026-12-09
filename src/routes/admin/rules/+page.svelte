@@ -5,7 +5,7 @@
 	import { normalizeWord, parseGroupsText, groupsToText, groupLabel } from '$lib/confusion';
 	import { activeUsername } from '$lib/active-username.svelte';
 
-	type RuleType = 'multiple_choice' | 'free_text' | 'qcm' | 'span' | 'punctuation' | 'transform';
+	type RuleType = 'multiple_choice' | 'free_text' | 'qcm' | 'span' | 'punctuation' | 'transform' | 'vocab';
 
 	const TYPE_LABELS: Record<RuleType, string> = {
 		multiple_choice: 'texte à trous + menu',
@@ -13,16 +13,31 @@
 		qcm: 'QCM',
 		span: 'mots à cliquer (GNS)',
 		punctuation: 'ponctuation à rétablir',
-		transform: 'transformation de phrases'
+		transform: 'transformation de phrases',
+		vocab: 'vocabulaire (lexique, sans IA)'
 	};
 	/** Types qui utilisent une liste de candidats / réponses possibles. */
 	const WITH_CANDIDATES: RuleType[] = ['multiple_choice', 'qcm'];
 	const CATEGORY_LABELS: Record<string, string> = {
 		orthographe: 'Orthographe',
 		grammaire: 'Grammaire',
-		conjugaison: 'Conjugaison'
+		conjugaison: 'Conjugaison',
+		vocabulaire: 'Vocabulaire'
 	};
-	const GENERATORS = ['verb_groups', 'llm_qcm', 'conj_present', 'llm_span', 'llm_punctuation', 'llm_transform'];
+	const GENERATORS = [
+		'verb_groups',
+		'llm_qcm',
+		'conj_present',
+		'llm_span',
+		'llm_punctuation',
+		'llm_transform',
+		'vocab_intrus',
+		'vocab_prefixe',
+		'vocab_groupes',
+		'vocab_tableau',
+		'vocab_contraire',
+		'vocab_suffixe'
+	];
 
 	interface RuleExample {
 		sentence: string;

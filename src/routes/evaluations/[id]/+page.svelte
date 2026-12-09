@@ -5,6 +5,7 @@
 	import { pb, errorMessage } from '$lib/pb';
 	import { activeUsername } from '$lib/active-username.svelte';
 	import { hasSeveralGroups } from '$lib/confusion';
+	import { unitFor, countRange } from '$lib/vocab';
 	import type { RuleType } from '$lib/data';
 	import ExercisePart from '$lib/components/ExercisePart.svelte';
 	import {
@@ -44,6 +45,7 @@
 		{ id: 'orthographe', label: 'Orthographe' },
 		{ id: 'grammaire', label: 'Grammaire' },
 		{ id: 'conjugaison', label: 'Conjugaison' },
+		{ id: 'vocabulaire', label: 'Vocabulaire' },
 		{ id: '', label: 'Autres' }
 	];
 	const STATE_LABEL: Record<string, string> = {
@@ -169,18 +171,21 @@
 	function hardLabel(r: RuleOption | undefined): string | null {
 		if (!r) return null;
 		if (r.rule_type === 'transform') return 'Écriture libre (corrigée par l’IA) au lieu du QCM';
+		if (r.rule_type === 'vocab') return r.config?.hard_mode === 'writing' ? 'Mot à écrire au lieu de 3 propositions' : null;
 		if (r.config?.hard_mode === 'hide_highlight') return 'Mode difficile : rien n’est surligné';
 		if (r.rule_type === 'multiple_choice' && hasSeveralGroups(r)) return 'Mode difficile : tous les mots proposés dans chaque trou';
 		return null;
 	}
-	const unitOf = (t: string | undefined) =>
-		t === 'qcm' ? 'questions' : t === 'span' || t === 'punctuation' || t === 'transform' ? 'phrases' : 'trous';
+	const unitOf = (t: string | undefined, gen?: string | null) => unitFor(t, gen);
 
 	const newRuleOpt = $derived(ruleById(newRule));
-	const newNeedsTheme = $derived(newRuleOpt?.config?.generator !== 'verb_groups');
-	const newMax = $derived(newRuleOpt?.rule_type === 'punctuation' ? 15 : 30);
+	const newNeedsTheme = $derived(newRuleOpt?.config?.generator !== 'verb_groups' && newRuleOpt?.rule_type !== 'vocab');
+	const newRange = $derived(countRange(newRuleOpt?.rule_type, newRuleOpt?.config?.generator));
+	const newMin = $derived(newRange[0]);
+	const newMax = $derived(newRange[1]);
 	$effect(() => {
 		if (newCount > newMax) newCount = newMax;
+		if (newCount < newMin) newCount = newMin;
 	});
 	const rulesByCategory = $derived(
 		CATEGORIES.map((c) => ({
@@ -335,7 +340,10 @@
 			});
 			newTheme = '';
 			await reload();
-			msg = 'Partie ajoutée. Relis-la avant de publier : l’IA peut se tromper.';
+			msg =
+				newRuleOpt?.rule_type === 'vocab'
+					? 'Partie ajoutée (tirée du lexique vérifié). Tu peux la relire avant de publier.'
+					: 'Partie ajoutée. Relis-la avant de publier : l’IA peut se tromper.';
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -396,6 +404,8 @@
 			if (b.extra) return `${b.context ?? ''} : « ${given} » en trop`;
 			return `${b.context ?? ''} : « ${given} », attendu « ${b.correct} »`;
 		}
+		if (b.kind === 'tri') return `« ${b.context} » ${b.ok ? 'bien rangé' : b.given ? 'mal rangé' : 'pas rangé'} (famille de « ${b.correct} »)`;
+		if (b.kind === 'intrus') return `${b.context} : « ${given} », intrus « ${b.correct} »`;
 		const where = b.context ? `${b.context} — ` : `${type === 'qcm' || type === 'span' || type === 'transform' ? 'Question' : 'Trou'} ${b.position} : `;
 		return `${where}« ${given} »${b.correct ? `, attendu « ${b.correct} »` : ''}`;
 	}
@@ -759,7 +769,7 @@
 					<li class="part">
 						<div class="part-head">
 							<strong>Partie {i + 1} · {p.rule_name}</strong>
-							<span class="muted small">{p.count} {unitOf(p.rule_type)}{p.theme ? ` · ${p.theme}` : ''}</span>
+							<span class="muted small">{p.count} {unitOf(p.rule_type, p.generator)}{p.theme && p.rule_type !== 'vocab' ? ` · ${p.theme}` : ''}</span>
 						</div>
 						<div class="part-controls">
 							<label class="pts">
@@ -815,8 +825,8 @@
 					{/if}
 					<div class="row">
 						<div class="grow">
-							<label for="np-count">Nombre de {unitOf(newRuleOpt?.rule_type)} : <strong>{newCount}</strong></label>
-							<input id="np-count" type="range" min="3" max={newMax} bind:value={newCount} />
+							<label for="np-count">Nombre de {unitOf(newRuleOpt?.rule_type, newRuleOpt?.config?.generator)} : <strong>{newCount}</strong></label>
+							<input id="np-count" type="range" min={newMin} max={newMax} bind:value={newCount} />
 						</div>
 						<label class="pts">
 							<input type="number" min="1" max="100" bind:value={newPoints} />
@@ -830,7 +840,7 @@
 						</label>
 					{/if}
 					<button type="submit" disabled={generating || (newNeedsTheme && !newTheme.trim())}>
-						{generating ? 'Génération en cours (30 s à 1 min)…' : 'Générer cette partie'}
+						{generating ? (newNeedsTheme ? 'Génération en cours (30 s à 1 min)…' : 'Génération…') : 'Générer cette partie'}
 					</button>
 				</form>
 			{/if}

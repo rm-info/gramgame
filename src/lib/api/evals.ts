@@ -18,7 +18,7 @@ export interface PartRule {
 	rule_type: RuleType;
 	candidates: string[];
 	groups: string[][] | null;
-	config: Pick<RuleConfig, 'hard_mode' | 'hard_consigne'>;
+	config: Pick<RuleConfig, 'hard_mode' | 'hard_consigne' | 'generator'>;
 }
 
 export interface PartSummary {
@@ -26,6 +26,7 @@ export interface PartSummary {
 	rule_id: string;
 	rule_name: string;
 	rule_type: RuleType;
+	generator?: string;
 	theme: string;
 	count: number;
 	points: number;
@@ -42,6 +43,15 @@ export interface PaperItem {
 	source?: string;
 	target?: string;
 	instruction?: string;
+	/** vocab */
+	kind?: string;
+	words?: string[];
+	word?: string;
+	row?: number;
+	base?: string;
+	base_nature?: string;
+	nature?: string;
+	from_noun?: boolean;
 }
 
 export interface PaperPart extends PartSummary {

@@ -234,7 +234,7 @@ function suffixeExplanation(it) {
 	const arrow = `${it.base} → ${ans}`;
 	if (it.target === 'adjectif') {
 		const suf = ADJ_SUFFIXES.find((s) => ans.endsWith(s));
-		return suf ? `On forme l'adjectif avec le suffixe -${suf} : ${arrow}.` : `L'adjectif est « ${ans} ».`;
+		return suf ? `On forme l'adjectif avec le suffixe \u2011${suf} : ${arrow}.` : `L'adjectif est « ${ans} ».`;
 	}
 	if (ans.endsWith('amment')) return `Un adjectif en -ant donne un adverbe en -amment : ${arrow}.`;
 	if (ans.endsWith('emment')) return `Un adjectif en -ent donne un adverbe en -emment : ${arrow}.`;
@@ -574,7 +574,7 @@ function gradeVocab(exercise, responses, writing, cfg, logger) {
 	for (const b of blanks) {
 		const key = String(b.position);
 		const given = clean(responses[key]);
-		const entry = { position: b.position, given: given || null, correct: b.correct, ok: false };
+		const entry = { position: b.position, kind: b.kind, given: given || null, correct: b.correct, ok: false };
 
 		if (b.kind === 'intrus') {
 			entry.ok = !!given && norm(given) === norm(b.correct);
@@ -651,9 +651,13 @@ function gradeVocab(exercise, responses, writing, cfg, logger) {
 
 	let score = 0;
 	for (const e of per_blank) if (e.ok) score++;
-	for (const cat of Object.keys(per_cat)) {
+	// Détail dans l'ordre du tableau (nom, verbe, adjectif, adverbe), puis le reste.
+	const ORDER = ['nom', 'verbe', 'adjectif', 'adverbe', 'contraire', 'adverbe en -ment'];
+	const cats = Object.keys(per_cat).sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99);
+	const breakdown = {};
+	for (const cat of cats) {
 		const es = per_cat[cat]._entries;
-		per_cat[cat] = { ok: es.filter((e) => e.ok).length, total: es.length };
+		breakdown[cat] = { ok: es.filter((e) => e.ok).length, total: es.length };
 	}
 	const total = per_blank.length;
 	const ratio = total ? score / total : 0;
@@ -662,7 +666,7 @@ function gradeVocab(exercise, responses, writing, cfg, logger) {
 		score_total: total,
 		per_blank,
 		per_rule_breakdown: { [exercise.rule]: { ok: score, total } },
-		per_group_breakdown: Object.keys(per_cat).length > 1 ? per_cat : {},
+		per_group_breakdown: cats.length > 1 ? breakdown : {},
 		suggested_next_rule_id: ratio < 0.8 ? exercise.rule : null
 	};
 }

@@ -44,7 +44,7 @@ ok(/devient dés-/.test(v.contraireExplanation('ordre', 'désordre')), 'dés-');
 ok(/-amment/.test(v.suffixeExplanation({ target: 'adverbe', base: 'bruyant', answers: ['bruyamment'] })), '-amment');
 ok(/voyelle/.test(v.suffixeExplanation({ target: 'adverbe', base: 'joli', answers: ['joliment'] })), 'joliment');
 ok(/féminin/.test(v.suffixeExplanation({ target: 'adverbe', base: 'lent', answers: ['lentement'] })), 'lentement');
-ok(/-eux/.test(v.suffixeExplanation({ target: 'adjectif', base: 'courage', answers: ['courageux'] })), '-eux');
+ok(/\u2011eux/.test(v.suffixeExplanation({ target: 'adjectif', base: 'courage', answers: ['courageux'] })), '-eux');
 
 // ── Génération (tous niveaux, tous types)
 const gens = ['vocab_intrus', 'vocab_prefixe', 'vocab_groupes', 'vocab_tableau', 'vocab_contraire', 'vocab_suffixe'];

@@ -11,6 +11,8 @@
 	import SpanSelectList from '$lib/components/SpanSelectList.svelte';
 	import PunctuationText from '$lib/components/PunctuationText.svelte';
 	import TransformList from '$lib/components/TransformList.svelte';
+	import VocabExercise from '$lib/components/VocabExercise.svelte';
+	import { unitFor, vocabHardLabel } from '$lib/vocab';
 	import ResultView from '$lib/components/ResultView.svelte';
 	import { correctAttempt, type CorrectionResult } from '$lib/api/correct';
 	import { truncateExercise } from '$lib/truncate-exercise';
@@ -58,7 +60,9 @@
 	);
 	// Transformations : mode difficile = écrire soi-même la phrase transformée.
 	const writingMode = $derived(rule?.rule_type === 'transform');
-	const hardAvailable = $derived(severalGroups || hideHighlightMode || writingMode);
+	// Vocabulaire (contraire, suffixe) : mode difficile = écrire le mot au lieu de le choisir.
+	const vocabWriting = $derived(rule?.rule_type === 'vocab' && rule.config?.hard_mode === 'writing');
+	const hardAvailable = $derived(severalGroups || hideHighlightMode || writingMode || vocabWriting);
 	const hardActive = $derived(hardMode && hardAvailable);
 	// Verrouillé dès la première réponse (sinon on pourrait « tricher » en
 	// passant en mode normal pour voir le groupe, puis revenir).
@@ -94,13 +98,10 @@
 		return blank?.verb ?? '';
 	}
 
-	const unit = $derived(
-		ruleType === 'qcm'
-			? 'questions'
-			: ruleType === 'span' || ruleType === 'punctuation' || ruleType === 'transform'
-				? 'phrases'
-				: 'trous'
-	);
+	const unit = $derived(unitFor(ruleType, rule?.config?.generator));
+	const vocabKind = $derived(ruleType === 'vocab' ? (exercise?.blanks[0]?.kind ?? '') : '');
+	// Tableau : plusieurs cases par ligne, on annonce les lignes.
+	const tableRows = $derived(new Set((exercise?.blanks ?? []).map((b) => b.row)).size);
 	// Ponctuation : réponses indexées par mot (pas par trou) ; on compte les phrases.
 	const isPunct = $derived(ruleType === 'punctuation');
 	const words = $derived(exercise?.extra?.words ?? []);
@@ -120,10 +121,12 @@
 		if (!exercise) return null;
 		const requested = maxParam > 0 ? maxParam : exercise.num_blanks;
 		const effective = Math.max(1, Math.min(requested, exercise.num_blanks));
-		// Ponctuation : le texte entier, pas de version courte.
-		if (ruleType === 'punctuation') return { text: exercise.text, blanks: exercise.blanks };
+		// Ponctuation, tri par familles, tableau : l'exercice entier, pas de version courte.
+		if (ruleType === 'punctuation' || vocabKind === 'tri' || vocabKind === 'tableau') {
+			return { text: exercise.text, blanks: exercise.blanks };
+		}
 		// QCM, GNS : on garde simplement les N premières questions.
-		if (ruleType === 'qcm' || ruleType === 'span' || ruleType === 'transform') {
+		if (ruleType === 'qcm' || ruleType === 'span' || ruleType === 'transform' || ruleType === 'vocab') {
 			const sorted = [...exercise.blanks].sort((a, b) => a.position - b.position);
 			return { text: exercise.text, blanks: sorted.slice(0, effective) };
 		}
@@ -297,12 +300,21 @@
 
 			<details class="card">
 				<summary>
-					{ruleType === 'qcm' || ruleType === 'span'
+					{ruleType === 'qcm' || ruleType === 'span' || ruleType === 'vocab'
 						? 'Voir les corrections'
 						: 'Voir le texte avec les corrections'}
 				</summary>
 				<div style="margin-top: var(--space-4);">
-					{#if ruleType === 'transform'}
+					{#if ruleType === 'vocab'}
+						<VocabExercise
+							items={view.blanks}
+							bind:responses
+							writing={!!result.hard_mode}
+							readonly
+							results={result.per_blank}
+							extra={exercise.extra}
+						/>
+					{:else if ruleType === 'transform'}
 						<TransformList
 							items={view.blanks}
 							bind:responses
@@ -362,8 +374,8 @@
 					{/if}
 				</div>
 				<p class="muted">
-					Thème : <em>{exercise.theme}</em> · Niveau : {exercise.grade_level} ·
-					{isPunct ? sentenceCount : view.blanks.length} {unit}
+					{#if ruleType !== 'vocab'}Thème : <em>{exercise.theme}</em> ·{/if} Niveau : {exercise.grade_level} ·
+					{isPunct ? sentenceCount : vocabKind === 'tableau' ? tableRows : view.blanks.length} {unit}
 					{#if view.blanks.length < exercise.num_blanks}
 						<span class="muted">(version courte sur {exercise.num_blanks} possibles)</span>
 					{/if}
@@ -381,7 +393,9 @@
 						/>
 						<span>
 							<strong>Mode difficile</strong> :
-							{#if writingMode}
+							{#if vocabWriting}
+								{vocabHardLabel(rule.config?.generator)}
+							{:else if writingMode}
 								tu écris toi-même la phrase transformée (corrigée par l'IA).
 							{:else if hideHighlightMode}
 								rien n'est surligné, à toi de trouver le passage concerné.
@@ -391,7 +405,9 @@
 						</span>
 					</label>
 					<p class="muted small">
-						{#if writingMode}
+						{#if vocabWriting}
+							{hardMode ? 'Attention à l’orthographe : un accent oublié compte faux.' : 'Tu choisis le bon mot parmi trois propositions.'}
+						{:else if writingMode}
 							{hardMode
 								? "Ta phrase est d'abord vérifiée par l'appli (ponctuation, négation…), puis corrigée par l'IA."
 								: 'Tu choisis la bonne phrase parmi trois propositions.'}
@@ -412,7 +428,14 @@
 				</div>
 			{/if}
 
-			{#if ruleType === 'transform'}
+			{#if ruleType === 'vocab'}
+				<p class="consigne">{view.text}{hardActive ? ' Écris le mot, sans faute.' : ''}</p>
+				<div class="card">
+					{#key hardActive}
+						<VocabExercise items={view.blanks} bind:responses writing={hardActive} extra={exercise.extra} />
+					{/key}
+				</div>
+			{:else if ruleType === 'transform'}
 				<p class="consigne">
 					{hardActive
 						? 'Écris chaque phrase transformée comme demandé, avec la bonne ponctuation.'
@@ -479,7 +502,13 @@
 				</button>
 				{#if !allFilled}
 					<span class="muted">
-						{ruleType === 'qcm' || (ruleType === 'transform' && !hardActive)
+						{vocabKind === 'tri'
+							? 'Range tous les mots pour valider.'
+							: vocabKind === 'tableau'
+								? 'Remplis toutes les cases pour valider.'
+							: ruleType === 'vocab' && hardActive
+								? 'Écris tous les mots pour valider.'
+							: ruleType === 'qcm' || ruleType === 'vocab' || (ruleType === 'transform' && !hardActive)
 							? 'Réponds à toutes les questions pour valider.'
 							: ruleType === 'transform'
 								? 'Écris toutes les phrases pour valider.'

@@ -8,6 +8,7 @@
 	import SpanSelectList from './SpanSelectList.svelte';
 	import PunctuationText from './PunctuationText.svelte';
 	import TransformList from './TransformList.svelte';
+	import VocabExercise from './VocabExercise.svelte';
 
 	/**
 	 * Une partie d'évaluation : le sujet (sans réponses) pendant l'épreuve, ou
@@ -57,7 +58,10 @@
 	}
 </script>
 
-{#if type === 'transform'}
+{#if type === 'vocab'}
+	<p class="consigne">{text}{hardMode ? ' Écris le mot, sans faute.' : ''}</p>
+	<VocabExercise items={rows} bind:responses writing={hardMode} {readonly} {results} {extra} />
+{:else if type === 'transform'}
 	<p class="consigne">
 		{hardMode
 			? 'Écris chaque phrase transformée comme demandé, avec la bonne ponctuation.'

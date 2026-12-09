@@ -28,6 +28,8 @@ export interface PerBlank {
 	uncertain?: boolean;
 	/** Repère de la question (phrase, verbe, mot…), quand le correcteur en donne un. */
 	context?: string;
+	/** vocab : type de question (intrus, tri, tableau, derive). */
+	kind?: string;
 }
 
 export interface CorrectionResult {
