@@ -145,6 +145,9 @@
 						>{activeUsername.username}<span class="menu-only muted">&nbsp;· mon profil</span></a
 					>
 				{/if}
+				{#if activeUsername.isStudent}
+					<a href={`${base}/historique`} class="admin-link">Mes exercices</a>
+				{/if}
 				<a href={`${base}/evaluations`} class="admin-link">Évaluations</a>
 				{#if activeUsername.isSupervisor}
 					<a href={`${base}/suivi`} class="admin-link">Suivi</a>

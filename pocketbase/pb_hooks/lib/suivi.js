@@ -96,6 +96,7 @@ function studentStats(attempts, rules, now) {
 		.slice(0, 6);
 
 	const recent = attempts.slice(0, 10).map((a) => ({
+		id: a.id || '',
 		date: a.created,
 		rule_id: a.rule,
 		rule_name: (rules[a.rule] && rules[a.rule].name) || a.rule || '—',
@@ -125,6 +126,7 @@ function loadAttempts(app, studentId) {
 		for (const ex of app.findRecordsByIds('exercises', exIds)) ruleOf[ex.id] = ex.getString('rule');
 	}
 	return recs.map((r) => ({
+		id: r.id,
 		created: r.getString('created'),
 		score: r.getInt('score'),
 		score_total: r.getInt('score_total'),

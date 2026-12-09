@@ -43,24 +43,27 @@ function cleanResponses(ruleType, raw) {
  *   rule      : loadRule(...)
  *   responses : cleanResponses(...)
  *   hardMode  : déjà validé (hardModeAllowed)
+ *   opts      : { noLlm } — pas d'appel à l'IA (copie d'une ancienne tentative) :
+ *               les réponses qui en auraient besoin sont marquées « à vérifier »
  */
-function gradeExercise(exercise, rule, responses, hardMode, logger) {
+function gradeExercise(exercise, rule, responses, hardMode, logger, opts) {
 	const g = require(`${__hooks}/lib/gram.js`);
 	const t = rule.rule_type;
+	const llm = () => (opts && opts.noLlm ? null : g.llmConfig());
 	if (t === 'qcm' || t === 'free_text') {
 		return require(`${__hooks}/lib/exercises.js`).grade(t, exercise, responses);
 	}
 	if (t === 'span') return require(`${__hooks}/lib/span_punct.js`).gradeSpan(exercise, responses);
 	if (t === 'transform') {
 		// Mode difficile = réponses écrites, corrigées par l'IA après des contrôles sans IA.
-		return require(`${__hooks}/lib/transform.js`).gradeTransform(exercise, responses, hardMode, g.llmConfig(), logger);
+		return require(`${__hooks}/lib/transform.js`).gradeTransform(exercise, responses, hardMode, llm(), logger);
 	}
 	if (t === 'punctuation') {
 		return require(`${__hooks}/lib/span_punct.js`).gradePunctuation(exercise, responses, exercise.extra);
 	}
 	if (t === 'vocab') {
 		// Mode difficile (contraire, suffixe) = mot écrit ; le tableau peut demander l'avis de l'IA.
-		return require(`${__hooks}/lib/vocab.js`).gradeVocab(exercise, responses, hardMode, g.llmConfig(), logger);
+		return require(`${__hooks}/lib/vocab.js`).gradeVocab(exercise, responses, hardMode, llm(), logger);
 	}
 	return g.grade(exercise, responses, rule);
 }

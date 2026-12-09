@@ -11,9 +11,11 @@
 		theme: string;
 		gradeLevel: string;
 		numBlanks: number;
+		/** Boutons « exercice ciblé / nouvel exercice / accueil » (pas dans l'historique). */
+		actions?: boolean;
 	}
 
-	let { result, ruleId, ruleName, breakdownTitle, theme, gradeLevel, numBlanks }: Props = $props();
+	let { result, ruleId, ruleName, breakdownTitle, theme, gradeLevel, numBlanks, actions = true }: Props = $props();
 
 	// Une ligne par confusion si la règle en a plusieurs, sinon une ligne pour la règle.
 	const breakdown = $derived(
@@ -71,6 +73,7 @@
 		<p class="appreciation">{result.appreciation}</p>
 	</section>
 
+	{#if actions}
 	<section class="actions">
 		{#if result.suggested_next_rule_id}
 			<a href={buildTargetedUrl(result.suggested_next_rule_id)}>
@@ -88,6 +91,7 @@
 			<button type="button" class="secondary">Retour à l'accueil</button>
 		</a>
 	</section>
+	{/if}
 </div>
 
 <style>

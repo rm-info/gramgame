@@ -121,7 +121,8 @@
 						<li>
 							<span>
 								<strong>{other(l)}</strong>
-								{#if isStudent}({KIND[l.kind]}) veut suivre tes progrès.{:else}(élève) veut que tu suives ses
+								{#if isStudent}({KIND[l.kind]}) veut suivre tes progrès : si tu acceptes, cette personne pourra voir
+									tes exercices, tes réponses et tes notes.{:else}(élève) veut que tu suives ses
 									progrès.{/if}
 							</span>
 							<span class="actions">
@@ -183,8 +184,8 @@
 				</div>
 				<p class="muted small">
 					{isStudent
-						? "La personne devra accepter. Si c'est un parent inscrit avec la même adresse mail que toi, le lien est immédiat."
-						: "L'élève devra accepter dans son profil. Si c'est ton enfant inscrit avec la même adresse mail que toi, le lien est immédiat."}
+						? "Cette personne pourra voir tes exercices, tes réponses et tes notes. Elle devra accepter. Si c'est un parent inscrit avec la même adresse mail que toi, le lien est immédiat."
+						: "L'élève devra accepter dans son profil : on lui dit que tu verras ses exercices, ses réponses et ses notes. Si c'est ton enfant inscrit avec la même adresse mail que toi, le lien est immédiat."}
 				</p>
 			</form>
 		{/if}
