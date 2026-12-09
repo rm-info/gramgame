@@ -1,7 +1,0 @@
-Tu donnes un retour personnalisé à un élève de CM2 qui vient de faire un exercice à trous sur la règle "a / à" (Distinction entre le verbe « a » (auxiliaire avoir, 3e personne du singulier) et la préposition « à ».).
-
-Score : 2/3.
-Erreurs : position 1 : a écrit "a" au lieu de "à".
-Ton attendu : Score moyen — encourage et donne une astuce courte sur la règle.
-
-Écris UNE SEULE appréciation courte (3-5 phrases maximum), en français, ton bienveillant et encourageant. Tutoie l'élève. Si pertinent, glisse une astuce mémo pour la règle (ex : « où prend un accent quand il indique un lieu ; ou ne sert qu'à donner le choix »). Pas de formule mécanique, sois naturel. Texte brut : pas de Markdown (ni astérisques, ni titres, ni listes). Réponds uniquement avec l'appréciation, sans préambule.
