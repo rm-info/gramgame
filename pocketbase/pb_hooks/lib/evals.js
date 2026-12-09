@@ -102,6 +102,16 @@ function publicPart(rule, exercise, hardMode, rng) {
 			if (!hardMode) item.options = shuffled(Array.isArray(b.options) ? b.options : [], rng);
 			return item;
 		});
+	} else if (t === 'vocab') {
+		const vocab = require(`${__hooks}/lib/vocab.js`);
+		out.text = exercise.text;
+		// Le tableau garde l'ordre de ses lignes ; le reste est mélangé pour chaque élève.
+		const tableau = blanks.length && blanks[0].kind === 'tableau';
+		out.items = vocab.publicItems(tableau ? blanks : shuffled(blanks, rng), hardMode, rng);
+		const extra = exercise.extra || {};
+		out.extra = {};
+		if (extra.groups) out.extra.groups = extra.groups;
+		if (Array.isArray(extra.columns)) out.extra.columns = extra.columns.slice();
 	}
 	return out;
 }
@@ -110,6 +120,8 @@ function publicPart(rule, exercise, hardMode, rng) {
 function partCount(ruleType, blanks) {
 	const list = Array.isArray(blanks) ? blanks : [];
 	if (ruleType === 'punctuation') return list.filter((b) => ['.', '?', '!'].indexOf(b.correct) >= 0).length;
+	// Tableau de vocabulaire : on compte les lignes (plusieurs cases par ligne).
+	if (ruleType === 'vocab' && list.length && list[0].kind === 'tableau') return new Set(list.map((b) => b.row)).size;
 	return list.length;
 }
 
@@ -422,6 +434,7 @@ function partInfo(app, part) {
 			rule_id: rule.id,
 			rule_name: rule.display_name,
 			rule_type: rule.rule_type,
+			generator: (rule.config && rule.config.generator) || '',
 			theme: ex.getString('theme'),
 			count: partCount(rule.rule_type, blanks),
 			points: Number(part.points) || 0,
@@ -438,7 +451,7 @@ function publicRule(rule) {
 		rule_type: rule.rule_type,
 		candidates: rule.candidates,
 		groups: rule.groups,
-		config: { hard_mode: rule.config.hard_mode, hard_consigne: rule.config.hard_consigne }
+		config: { generator: rule.config.generator, hard_mode: rule.config.hard_mode, hard_consigne: rule.config.hard_consigne }
 	};
 }
 

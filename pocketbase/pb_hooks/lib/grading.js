@@ -20,7 +20,7 @@ function hardModeAllowed(rule) {
 	return (
 		rule.rule_type === 'multiple_choice' ||
 		rule.rule_type === 'transform' ||
-		(rule.config && rule.config.hard_mode === 'hide_highlight')
+		(rule.config && (rule.config.hard_mode === 'hide_highlight' || rule.config.hard_mode === 'writing'))
 	);
 }
 
@@ -57,6 +57,10 @@ function gradeExercise(exercise, rule, responses, hardMode, logger) {
 	}
 	if (t === 'punctuation') {
 		return require(`${__hooks}/lib/span_punct.js`).gradePunctuation(exercise, responses, exercise.extra);
+	}
+	if (t === 'vocab') {
+		// Mode difficile (contraire, suffixe) = mot écrit ; le tableau peut demander l'avis de l'IA.
+		return require(`${__hooks}/lib/vocab.js`).gradeVocab(exercise, responses, hardMode, g.llmConfig(), logger);
 	}
 	return g.grade(exercise, responses, rule);
 }
