@@ -715,6 +715,25 @@ routerAdd(
 );
 
 // ────────────────────────────────────────────────────────────────────────────
+// Programme officiel (cycle 3) : correspondance objectifs ↔ notions GramGame.
+// ────────────────────────────────────────────────────────────────────────────
+routerAdd(
+	'GET',
+	'/api/gram/programme',
+	(e) => {
+		const p = require(`${__hooks}/lib/programme.js`);
+		const level = e.request.url.query().get('level');
+		const rules = e.app.findAllRecords('rules').map((r) => ({
+			id: r.id,
+			display_name: r.getString('display_name'),
+			category: r.getString('category')
+		}));
+		return e.json(200, p.programme(rules, p.LEVELS.includes(level) ? level : null));
+	},
+	$apis.requireAuth('users')
+);
+
+// ────────────────────────────────────────────────────────────────────────────
 // Historique des exercices : l'élève, ses parents et profs liés, l'admin.
 // ────────────────────────────────────────────────────────────────────────────
 routerAdd(

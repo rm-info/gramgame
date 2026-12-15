@@ -206,7 +206,10 @@
 
 <section class="container stack">
 	<h1>Nouvel exercice</h1>
-	<p class="muted">Choisis une notion, un thème, ton niveau et la longueur de l'exercice.</p>
+	<p class="muted">
+		Choisis une notion, un thème, ton niveau et la longueur de l'exercice.
+		<a href="{base}/programme">Voir les notions par objectif du programme officiel →</a>
+	</p>
 
 	<aside class="disclaimer">
 		<strong>⚠️ L'IA peut se tromper.</strong> Le texte généré, les bonnes réponses et le placement
