@@ -4,7 +4,7 @@
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { pb, errorMessage } from '$lib/pb';
-	import { mapExercise, blankHint, freeTextConsigne, type ExerciseRow, type BlankRow, type RuleInfo } from '$lib/data';
+	import { mapExercise, blankHint, freeTextConsigne, reportQuestions, type ExerciseRow, type BlankRow, type RuleInfo } from '$lib/data';
 	import { activeUsername } from '$lib/active-username.svelte';
 	import ExerciseText from '$lib/components/ExerciseText.svelte';
 	import QcmList from '$lib/components/QcmList.svelte';
@@ -14,6 +14,7 @@
 	import VocabExercise from '$lib/components/VocabExercise.svelte';
 	import { unitFor, vocabHardLabel } from '$lib/vocab';
 	import ResultView from '$lib/components/ResultView.svelte';
+	import ReportButton from '$lib/components/ReportButton.svelte';
 	import { correctAttempt, type CorrectionResult } from '$lib/api/correct';
 	import { truncateExercise } from '$lib/truncate-exercise';
 	import { hasSeveralGroups, optionsForBlank, ruleGroups, groupLabel } from '$lib/confusion';
@@ -530,6 +531,13 @@
 					<p class="error">{submitError}</p>
 				{/if}
 			</div>
+		{/if}
+		{#if !activeUsername.canEditExercises}
+			<ReportButton
+				exerciseId={exercise.id}
+				attemptId={result?.attempt_id ?? ''}
+				questions={reportQuestions(ruleType, view.blanks)}
+			/>
 		{/if}
 	{/if}
 </section>

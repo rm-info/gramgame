@@ -33,6 +33,8 @@ export interface PerBlank {
 }
 
 export interface CorrectionResult {
+	/** Tentative enregistrée (absente pour une copie reconstituée). */
+	attempt_id?: string;
 	score: number;
 	score_total: number;
 	per_blank: PerBlank[];

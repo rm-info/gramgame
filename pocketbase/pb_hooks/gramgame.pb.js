@@ -307,6 +307,7 @@ routerAdd(
 		}
 
 		return e.json(200, {
+			attempt_id: attempt.id,
 			score: grading.score,
 			score_total: grading.score_total,
 			per_blank: grading.per_blank,
@@ -710,6 +711,157 @@ routerAdd(
 			class_name: klass.getString('name'),
 			teacher_username: klass.getString('teacher_username')
 		});
+	},
+	$apis.requireAuth('users')
+);
+
+// ────────────────────────────────────────────────────────────────────────────
+// Signalements de défauts (pb_hooks/lib/reports.js).
+// ────────────────────────────────────────────────────────────────────────────
+routerAdd(
+	'POST',
+	'/api/gram/reports',
+	(e) => {
+		const rp = require(`${__hooks}/lib/reports.js`);
+		const input = rp.validateInput(e.requestInfo().body || {});
+		if (input.error) return e.json(400, { error: input.error });
+		let exercise;
+		try {
+			exercise = e.app.findRecordById('exercises', input.exercise);
+		} catch (_) {
+			return e.json(404, { error: 'Exercice introuvable.' });
+		}
+		const acc = rp.access(e.app, e.auth, exercise);
+		if (!acc.ok) return e.json(404, { error: 'Exercice introuvable.' });
+		if (rp.canEdit(e.auth, exercise)) {
+			return e.json(400, { error: 'Tu peux modifier cet exercice toi-même (bouton « Modifier »).' });
+		}
+		if (input.position !== null) {
+			const blanks = require(`${__hooks}/lib/grading.js`).exerciseData(exercise).blanks || [];
+			if (!blanks.some((b) => Number(b.position) === input.position)) return e.json(400, { error: 'Question inconnue.' });
+		}
+		if (input.attempt) {
+			try {
+				const a = e.app.findRecordById('attempts', input.attempt);
+				if (a.getString('exercise') !== exercise.id || (a.getString('user') !== acc.student && a.getString('user') !== e.auth.id)) {
+					input.attempt = '';
+				}
+			} catch (_) {
+				input.attempt = '';
+			}
+		}
+		const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString().replace('T', ' ');
+		const recent = e.app.countRecords(
+			'reports',
+			$dbx.exp('reporter = {:me} AND created >= {:since}', { me: e.auth.id, since })
+		);
+		if (recent >= rp.PER_DAY) return e.json(429, { error: 'Trop de signalements aujourd’hui. Réessaie demain.' });
+		try {
+			e.app.findFirstRecordByFilter('reports', "reporter = {:me} && exercise = {:ex} && position = {:pos} && status = 'open'", {
+				me: e.auth.id,
+				ex: exercise.id,
+				pos: input.position === null ? -1 : input.position
+			});
+			return e.json(409, { error: 'Tu as déjà signalé ce problème. Il n’a pas encore été traité.' });
+		} catch (_) {}
+
+		const to = rp.recipientsFor(e.app, e.auth, acc);
+		let studentName = '';
+		if (acc.student) {
+			try {
+				studentName = e.app.findRecordById('users', acc.student).getString('username');
+			} catch (_) {}
+		}
+		let ruleName = '';
+		try {
+			ruleName = e.app.findRecordById('rules', exercise.getString('rule')).getString('display_name');
+		} catch (_) {}
+		if (acc.evaluation) ruleName = `${acc.evaluation.title} · ${ruleName}`;
+		const r = new Record(e.app.findCollectionByNameOrId('reports'));
+		r.set('exercise', exercise.id);
+		if (input.attempt) r.set('attempt', input.attempt);
+		if (acc.evaluation) r.set('evaluation', acc.evaluation.id);
+		r.set('rule_name', ruleName.slice(0, 200));
+		r.set('position', input.position === null ? -1 : input.position);
+		r.set('context', input.context);
+		r.set('message', input.message);
+		r.set('reporter', e.auth.id);
+		r.set('reporter_username', e.auth.getString('username'));
+		r.set('reporter_role', e.auth.getString('role'));
+		r.set('student_username', studentName);
+		r.set('recipients', to.ids);
+		r.set('to_admin', to.toAdmin);
+		r.set('recipients_label', rp.recipientLabel(e.app, to.ids, to.toAdmin).slice(0, 300));
+		r.set('status', 'open');
+		e.app.save(r);
+		rp.notify(e.app, r, to.ids);
+		return e.json(200, rp.reportData(e.app, r, e.auth.id));
+	},
+	$apis.requireAuth('users')
+);
+
+routerAdd(
+	'GET',
+	'/api/gram/reports',
+	(e) => {
+		const rp = require(`${__hooks}/lib/reports.js`);
+		const q = e.request.url.query();
+		const box = q.get('box') === 'sent' ? 'sent' : 'inbox';
+		const status = q.get('status') === 'all' ? 'all' : 'open';
+		let filter = box === 'sent' ? 'reporter = {:me}' : rp.inboxFilter(e.auth);
+		if (status === 'open') filter = `(${filter}) && status = 'open'`;
+		const items = e.app
+			.findRecordsByFilter('reports', filter, '-created', 200, 0, { me: e.auth.id })
+			.map((r) => rp.reportData(e.app, r, e.auth.id));
+		return e.json(200, { box, status, items });
+	},
+	$apis.requireAuth('users')
+);
+
+routerAdd(
+	'GET',
+	'/api/gram/reports/count',
+	(e) => {
+		const rp = require(`${__hooks}/lib/reports.js`);
+		const open = e.app.findRecordsByFilter('reports', `(${rp.inboxFilter(e.auth)}) && status = 'open'`, '', 200, 0, {
+			me: e.auth.id
+		}).length;
+		const sent = e.app.countRecords('reports', $dbx.hashExp({ reporter: e.auth.id }));
+		return e.json(200, { open, sent });
+	},
+	$apis.requireAuth('users')
+);
+
+routerAdd(
+	'POST',
+	'/api/gram/reports/{id}',
+	(e) => {
+		const rp = require(`${__hooks}/lib/reports.js`);
+		let r;
+		try {
+			r = e.app.findRecordById('reports', e.request.pathValue('id'));
+		} catch (_) {
+			return e.json(404, { error: 'Signalement introuvable.' });
+		}
+		if (!rp.canHandle(e.auth, r)) return e.json(404, { error: 'Signalement introuvable.' });
+		const body = e.requestInfo().body || {};
+		const status = String(body.status || '');
+		if (rp.STATUSES.indexOf(status) < 0) return e.json(400, { error: 'Statut inconnu.' });
+		const reply = String(body.reply == null ? '' : body.reply).trim();
+		if (reply.length > rp.MESSAGE_MAX) return e.json(400, { error: 'Réponse trop longue.' });
+		r.set('status', status);
+		r.set('reply', reply);
+		if (status === 'open') {
+			r.set('handled_by', '');
+			r.set('handled_by_username', '');
+			r.set('handled_at', '');
+		} else {
+			r.set('handled_by', e.auth.id);
+			r.set('handled_by_username', e.auth.getString('username'));
+			r.set('handled_at', new Date().toISOString().replace('T', ' '));
+		}
+		e.app.save(r);
+		return e.json(200, rp.reportData(e.app, r, e.auth.id));
 	},
 	$apis.requireAuth('users')
 );

@@ -174,6 +174,16 @@ Chaque exercice rendu garde sa correction détaillée (`attempts.per_blank`, mig
 - **Exercices faits avant cette version** : la correction est recalculée sans IA à partir des réponses. Les réponses que l'IA avait jugées (écriture libre, mots du tableau absents du lexique) apparaissent « à vérifier », et un message le signale. La note d'origine est conservée.
 - L'élève est prévenu quand il accepte un lien ou rejoint une classe : la personne pourra voir ses exercices, ses réponses et ses notes.
 
+### Signalements
+
+Un utilisateur qui ne peut pas modifier un exercice (élève, parent) a un lien **« Signaler un problème »** en bas de l'exercice, de sa copie corrigée (`/historique/{id}`) et de chaque partie d'une évaluation. Il choisit la question concernée (ou tout l'exercice) et décrit le problème. Le serveur choisit le destinataire (`pb_hooks/lib/reports.js`) :
+
+- exercice d'évaluation → l'auteur de l'évaluation (prof ou parent) ;
+- exercice d'entraînement → les profs de l'élève (classes et liens acceptés) ;
+- sinon → les administrateurs.
+
+Les destinataires reçoivent un mail et voient un lien « Signalements » avec un compteur dans le menu tant qu'il en reste à traiter (aussi dans Gestion). `/signalements` : « À traiter » (lien vers l'exercice, l'éditeur et la copie de l'élève ; « Corrigé » ou « Sans suite » avec une réponse facultative, « Rouvrir ») et « Mes signalements » (statut et réponse, aussi depuis le profil). L'admin voit tout. Collection `reports` (migration `1796100000_reports.js`) sans accès direct : routes `POST /api/gram/reports`, `GET /api/gram/reports?box=inbox|sent&status=open|all`, `GET /api/gram/reports/count`, `POST /api/gram/reports/{id}`. Garde-fous : seulement sur un exercice qu'on peut voir et pas modifier, pas deux signalements ouverts sur la même question, 20 par jour au plus.
+
 ### Programme officiel
 
 `/programme` met en regard les objectifs du **programme de français du cycle 3** (CM1, CM2, 6e, version d'avril 2025 ; grammaire, orthographe, conjugaison, vocabulaire) et les notions de GramGame : pour chaque objectif, « couvert », « en partie », « pas encore » ou « hors de l'appli » (production orale ou écrite), une remarque, et les notions qui le font travailler (lien direct vers `/new?rule_id=`). Onglet par niveau (celui du profil par défaut), filtre par couverture. La table est dans `pb_hooks/lib/programme.js` (route `GET /api/gram/programme?level=CM2`) ; un test vérifie que chaque notion citée existe dans les migrations. À mettre à jour quand on ajoute une notion.

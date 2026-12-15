@@ -231,3 +231,30 @@ export function blankHint(blank: { verb?: string; tense?: string } | undefined, 
 	if (config?.tenses === 'revision' && blank.tense) return `${blank.verb}, ${TENSE_LABELS[blank.tense] ?? blank.tense}`;
 	return blank.verb;
 }
+
+/**
+ * Questions proposées dans « Signaler un problème » : numéro + extrait.
+ * Ponctuation : pas de liste (un « trou » par mot), seulement tout l'exercice.
+ */
+export function reportQuestions(
+	ruleType: string,
+	blanks: Partial<BlankRow>[]
+): { position: number; label: string }[] {
+	if (ruleType === 'punctuation') return [];
+	const unit = ruleType === 'multiple_choice' || ruleType === 'free_text' ? 'Trou' : 'Question';
+	const cut = (s: string) => (s.length > 60 ? s.slice(0, 57) + '…' : s);
+	return blanks
+		.filter((b) => typeof b.position === 'number')
+		.map((b, i) => {
+			const bit =
+				b.verb ||
+				b.source ||
+				b.prompt ||
+				b.word ||
+				b.base ||
+				(b.words && b.words.join(', ')) ||
+				(b.tokens && b.tokens.join(' ')) ||
+				'';
+			return { position: b.position as number, label: `${unit} ${i + 1}${bit ? ` : ${cut(bit)}` : ''}` };
+		});
+}
