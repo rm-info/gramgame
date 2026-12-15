@@ -18,7 +18,7 @@ export interface PartRule {
 	rule_type: RuleType;
 	candidates: string[];
 	groups: string[][] | null;
-	config: Pick<RuleConfig, 'hard_mode' | 'hard_consigne' | 'generator'>;
+	config: Pick<RuleConfig, 'hard_mode' | 'hard_consigne' | 'generator' | 'tense' | 'tenses'>;
 }
 
 export interface PartSummary {
@@ -38,6 +38,7 @@ export interface PaperItem {
 	position: number;
 	options?: string[];
 	verb?: string;
+	tense?: string;
 	prompt?: string;
 	tokens?: string[];
 	source?: string;

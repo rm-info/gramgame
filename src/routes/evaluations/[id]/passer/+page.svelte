@@ -8,6 +8,8 @@
 	import { pb } from '$lib/pb';
 	import { pushReminders } from '$lib/push/reminders.svelte';
 	import ExercisePart from '$lib/components/ExercisePart.svelte';
+	import ReportButton from '$lib/components/ReportButton.svelte';
+	import { reportQuestions } from '$lib/data';
 	import { evalsApi, formatDateTime, fmtNote, type StudentView } from '$lib/api/evals';
 
 	const id = $derived(page.params.id ?? '');
@@ -291,6 +293,11 @@
 						extra={p.extra}
 						bind:responses={answers[p.exercise_id]}
 					/>
+					<ReportButton
+						exerciseId={p.exercise_id}
+						questions={reportQuestions(p.rule.rule_type, p.items)}
+						label="Signaler un problème dans cette partie"
+					/>
 				</div>
 			{/each}
 
@@ -343,6 +350,11 @@
 								results={p.result?.per_blank ?? []}
 							/>
 						</div>
+						<ReportButton
+							exerciseId={p.exercise_id}
+							questions={reportQuestions(p.rule.rule_type, p.blanks)}
+							label="Signaler un problème dans cette partie"
+						/>
 					</details>
 				{/each}
 			{:else}

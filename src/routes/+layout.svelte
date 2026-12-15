@@ -9,6 +9,7 @@
 	import { activeUsername } from '$lib/active-username.svelte';
 	import { profileState } from '$lib/profile.svelte';
 	import { pushReminders } from '$lib/push/reminders.svelte';
+	import { reportsState } from '$lib/reports.svelte';
 
 	let { children } = $props();
 
@@ -57,6 +58,12 @@
 	function onWindowKey(e: KeyboardEvent) {
 		if (menuOpen && e.key === 'Escape') menuOpen = false;
 	}
+
+	// Signalements à traiter : lien dans le menu seulement s'il y en a.
+	$effect(() => {
+		void page.url.pathname;
+		if (auth.user && !auth.loading) void reportsState.refresh();
+	});
 
 	// Rappels d'évaluations (élève) : abonnement vérifié et rappel mis à jour à chaque ouverture.
 	$effect(() => {
@@ -151,6 +158,11 @@
 				<a href={`${base}/evaluations`} class="admin-link">Évaluations</a>
 				{#if activeUsername.isSupervisor}
 					<a href={`${base}/suivi`} class="admin-link">Suivi</a>
+				{/if}
+				{#if reportsState.open > 0}
+					<a href={`${base}/signalements`} class="admin-link" title="Signalements à traiter"
+						>Signalements <span class="count-badge">{reportsState.open}</span></a
+					>
 				{/if}
 				{#if activeUsername.canEditExercises}
 					<a href={`${base}/admin`} class="admin-link">Gestion</a>
@@ -335,5 +347,18 @@
 	.profile-link:hover {
 		background: rgba(47, 93, 177, 0.08);
 		text-decoration: none;
+	}
+	.count-badge {
+		display: inline-block;
+		min-width: 20px;
+		padding: 0 6px;
+		margin-left: 4px;
+		border-radius: 999px;
+		background: var(--color-error, #c0392b);
+		color: white;
+		font-size: 0.8em;
+		font-weight: 700;
+		text-align: center;
+		line-height: 1.5;
 	}
 </style>

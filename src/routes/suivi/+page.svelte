@@ -129,6 +129,7 @@
 				: activeUsername.role === 'prof'
 					? 'Les résultats des élèves de tes classes et de ceux liés à ton compte. Une notion est « acquise » quand la moyenne de ses 3 dernières tentatives atteint 80 % (au moins 2 tentatives).'
 					: 'Les résultats des élèves liés à ton compte. Une notion est « acquise » quand la moyenne de ses 3 dernières tentatives atteint 80 % (au moins 2 tentatives).'}
+			<a href="{base}/programme">Ce que GramGame couvre du programme officiel →</a>
 		</p>
 	</header>
 

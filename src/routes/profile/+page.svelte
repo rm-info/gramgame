@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reportsState } from '$lib/reports.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { auth } from '$lib/auth.svelte';
@@ -159,6 +160,16 @@
 				</p>
 			{/if}
 			<LinksManager />
+		</div>
+	{/if}
+
+	{#if reportsState.sent > 0}
+		<div class="card stack">
+			<h2>Mes signalements</h2>
+			<p class="muted">
+				Les problèmes que tu as signalés dans des exercices, et les réponses reçues :
+				<a href={`${base}/signalements?boite=envoyes`}>voir mes signalements</a>.
+			</p>
 		</div>
 	{/if}
 

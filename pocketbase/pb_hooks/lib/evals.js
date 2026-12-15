@@ -77,7 +77,9 @@ function publicPart(rule, exercise, hardMode, rng) {
 		});
 	} else if (t === 'free_text') {
 		out.text = exercise.text;
-		out.items = blanks.map((b) => ({ position: b.position, verb: b.verb || '' }));
+		// Le temps n'est montré qu'en révision (un temps par trou) : il est affiché à l'élève.
+		const mixed = rule.config && rule.config.tenses === 'revision';
+		out.items = blanks.map((b) => (mixed && b.tense ? { position: b.position, verb: b.verb || '', tense: b.tense } : { position: b.position, verb: b.verb || '' }));
 	} else if (t === 'qcm') {
 		out.text = exercise.text;
 		const hide = hardMode && rule.config && rule.config.hard_mode === 'hide_highlight';
@@ -451,7 +453,13 @@ function publicRule(rule) {
 		rule_type: rule.rule_type,
 		candidates: rule.candidates,
 		groups: rule.groups,
-		config: { generator: rule.config.generator, hard_mode: rule.config.hard_mode, hard_consigne: rule.config.hard_consigne }
+		config: {
+			generator: rule.config.generator,
+			hard_mode: rule.config.hard_mode,
+			hard_consigne: rule.config.hard_consigne,
+			tense: rule.config.tense,
+			tenses: rule.config.tenses
+		}
 	};
 }
 

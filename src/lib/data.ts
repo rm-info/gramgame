@@ -25,6 +25,9 @@ export interface RuleConfig {
 	balance?: boolean;
 	pool?: string;
 	focus?: string;
+	/** Conjugaison : temps imposé à tous les trous, ou 'revision' (un temps par trou). */
+	tense?: string;
+	tenses?: 'revision';
 	/** QCM : 'hide_highlight' = le mode difficile masque le passage [[ ]] ;
 	 *  vocabulaire : 'writing' = le mot est écrit au lieu d'être choisi. */
 	hard_mode?: 'hide_highlight' | 'writing' | 'no_hint';
@@ -49,6 +52,9 @@ export interface BlankRow {
 	verb?: string;
 	person?: string;
 	subject?: string;
+	/** Conjugaison : temps du trou (present, imparfait, futur, passe_simple…), genre du sujet. */
+	tense?: string;
+	gender?: 'm' | 'f';
 	category?: string;
 	/** span : mots cliquables de la phrase et indices attendus (« 0,1,2 »). */
 	tokens?: string[];
@@ -186,4 +192,69 @@ export function highlightSegments(prompt: string): { text: string; mark: boolean
 	}
 	if (last < prompt.length) out.push({ text: prompt.slice(last), mark: false });
 	return out;
+}
+
+export const TENSE_LABELS: Record<string, string> = {
+	present: 'présent',
+	imparfait: 'imparfait',
+	futur: 'futur',
+	conditionnel: 'conditionnel présent',
+	passe_simple: 'passé simple',
+	passe_compose: 'passé composé',
+	plus_que_parfait: 'plus-que-parfait'
+};
+
+/** « au présent », « à l'imparfait »… */
+export function tenseAt(tense: string): string {
+	const label = TENSE_LABELS[tense] ?? tense;
+	return /^[aeiouéè]/.test(label) ? `à l'${label}` : `au ${label}`;
+}
+
+/** Consigne d'un texte à trous de conjugaison (temps imposé ou mélangé). */
+export function freeTextConsigne(config: RuleConfig | null | undefined): { before: string; tense: string; after: string } {
+	if (config?.tenses === 'revision') {
+		return { before: 'Écris chaque verbe entre parenthèses au ', tense: 'temps indiqué', after: ', accordé avec son sujet.' };
+	}
+	const t = config?.tense ?? 'present';
+	const label = TENSE_LABELS[t] ?? t;
+	const compound = t === 'passe_compose' || t === 'plus_que_parfait';
+	return {
+		before: `Écris chaque verbe entre parenthèses ${/^[aeiouéè]/.test(label) ? "à l'" : 'au '}`,
+		tense: label,
+		after: compound ? ' (auxiliaire + participe passé), accordé avec son sujet.' : ', accordé avec son sujet.'
+	};
+}
+
+/** Indice affiché à côté d'un trou de conjugaison : l'infinitif (+ le temps en révision). */
+export function blankHint(blank: { verb?: string; tense?: string } | undefined, config: RuleConfig | null | undefined): string {
+	if (!blank?.verb) return '';
+	if (config?.tenses === 'revision' && blank.tense) return `${blank.verb}, ${TENSE_LABELS[blank.tense] ?? blank.tense}`;
+	return blank.verb;
+}
+
+/**
+ * Questions proposées dans « Signaler un problème » : numéro + extrait.
+ * Ponctuation : pas de liste (un « trou » par mot), seulement tout l'exercice.
+ */
+export function reportQuestions(
+	ruleType: string,
+	blanks: Partial<BlankRow>[]
+): { position: number; label: string }[] {
+	if (ruleType === 'punctuation') return [];
+	const unit = ruleType === 'multiple_choice' || ruleType === 'free_text' ? 'Trou' : 'Question';
+	const cut = (s: string) => (s.length > 60 ? s.slice(0, 57) + '…' : s);
+	return blanks
+		.filter((b) => typeof b.position === 'number')
+		.map((b, i) => {
+			const bit =
+				b.verb ||
+				b.source ||
+				b.prompt ||
+				b.word ||
+				b.base ||
+				(b.words && b.words.join(', ')) ||
+				(b.tokens && b.tokens.join(' ')) ||
+				'';
+			return { position: b.position as number, label: `${unit} ${i + 1}${bit ? ` : ${cut(bit)}` : ''}` };
+		});
 }

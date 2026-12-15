@@ -23,6 +23,14 @@
 			</p>
 		</a>
 
+		<a href={`${base}/signalements`} class="card-link">
+			<h2>Signalements</h2>
+			<p class="muted">
+				Les défauts signalés par les élèves et les parents dans les exercices
+				{activeUsername.isAdmin ? '(tous)' : 'de tes élèves'} : voir l'exercice, le corriger, répondre.
+			</p>
+		</a>
+
 		{#if activeUsername.isAdmin}
 			<a href={`${base}/admin/users`} class="card-link">
 				<h2>Utilisateurs</h2>

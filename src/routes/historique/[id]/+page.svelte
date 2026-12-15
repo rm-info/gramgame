@@ -4,10 +4,12 @@
 	import { auth } from '$lib/auth.svelte';
 	import { historyApi, dateTime, type AttemptDetail } from '$lib/api/history';
 	import type { CorrectionResult } from '$lib/api/correct';
-	import type { BlankRow } from '$lib/data';
+	import { reportQuestions, type BlankRow } from '$lib/data';
 	import { truncateExercise } from '$lib/truncate-exercise';
 	import ResultView from '$lib/components/ResultView.svelte';
 	import ExercisePart from '$lib/components/ExercisePart.svelte';
+	import ReportButton from '$lib/components/ReportButton.svelte';
+	import { activeUsername } from '$lib/active-username.svelte';
 
 	/** Copie corrigée d'un exercice d'entraînement (élève, parent, prof). */
 	let detail = $state<AttemptDetail | null>(null);
@@ -136,6 +138,14 @@
 				>
 			{/if}
 		</div>
+
+		{#if !activeUsername.canEditExercises}
+			<ReportButton
+				exerciseId={detail.exercise.id}
+				attemptId={detail.id}
+				questions={reportQuestions(ruleType, view.blanks)}
+			/>
+		{/if}
 	{/if}
 </section>
 

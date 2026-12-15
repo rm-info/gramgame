@@ -608,5 +608,18 @@ module.exports = {
 	PERSON_SHORT,
 	PERSON_NAMES,
 	levelTier,
-	conjugatedShare
+	conjugatedShare,
+	// pour lib/temps.js (autres temps que le présent)
+	IRREGULAR,
+	LIKE_ER,
+	DRE,
+	INDRE,
+	UIRE,
+	AITRE,
+	SECOND_GROUP,
+	SUBJECT_OF,
+	bare,
+	firstGroupRule,
+	graveOnLastE,
+	withCircumflexVariant
 };
