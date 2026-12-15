@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { BlankRow, ExerciseExtra } from '$lib/data';
+	import { blankHint, freeTextConsigne, type BlankRow, type ExerciseExtra } from '$lib/data';
 	import type { PerBlank } from '$lib/api/correct';
 	import type { PaperItem, PartRule } from '$lib/api/evals';
 	import { optionsForBlank } from '$lib/confusion';
@@ -54,8 +54,9 @@
 		return items.find((x) => x.position === position)?.options ?? [];
 	}
 	function hintFor(position: number): string {
-		return rows.find((x) => x.position === position)?.verb ?? '';
+		return blankHint(rows.find((x) => x.position === position), rule.config);
 	}
+	const consigne = $derived(freeTextConsigne(rule.config));
 </script>
 
 {#if type === 'vocab'}
@@ -84,9 +85,7 @@
 	<QcmList items={rows} options={rule.candidates} bind:responses {readonly} {results} />
 {:else}
 	{#if type === 'free_text'}
-		<p class="consigne">
-			Écris chaque verbe entre parenthèses au <strong>présent</strong>, accordé avec son sujet.
-		</p>
+		<p class="consigne">{consigne.before}<strong>{consigne.tense}</strong>{consigne.after}</p>
 	{:else if hardMode}
 		<p class="consigne">Choisis le bon mot dans chaque trou (tous les mots sont proposés).</p>
 	{:else}

@@ -145,7 +145,9 @@ function attemptDetail(app, attempt, logger) {
 			config: {
 				generator: rule.config.generator,
 				hard_mode: rule.config.hard_mode,
-				hard_consigne: rule.config.hard_consigne
+				hard_consigne: rule.config.hard_consigne,
+				tense: rule.config.tense,
+				tenses: rule.config.tenses
 			}
 		},
 		exercise: {

@@ -4,7 +4,7 @@
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { pb, errorMessage } from '$lib/pb';
-	import { mapExercise, type ExerciseRow, type BlankRow, type RuleInfo } from '$lib/data';
+	import { mapExercise, blankHint, freeTextConsigne, type ExerciseRow, type BlankRow, type RuleInfo } from '$lib/data';
 	import { activeUsername } from '$lib/active-username.svelte';
 	import ExerciseText from '$lib/components/ExerciseText.svelte';
 	import QcmList from '$lib/components/QcmList.svelte';
@@ -94,9 +94,9 @@
 	// Saisie au clavier : l'infinitif du verbe (et la personne si le sujet est
 	// un groupe nominal, pour l'accord) est affiché à côté du champ.
 	function hintFor(position: number): string {
-		const blank = exercise?.blanks.find((b) => b.position === position);
-		return blank?.verb ?? '';
+		return blankHint(exercise?.blanks.find((b) => b.position === position), rule?.config);
 	}
+	const consigne = $derived(freeTextConsigne(rule?.config));
 
 	const unit = $derived(unitFor(ruleType, rule?.config?.generator));
 	const vocabKind = $derived(ruleType === 'vocab' ? (exercise?.blanks[0]?.kind ?? '') : '');
@@ -478,9 +478,7 @@
 				</div>
 			{:else}
 				{#if ruleType === 'free_text'}
-					<p class="consigne">
-						Écris chaque verbe entre parenthèses au <strong>présent</strong>, accordé avec son sujet.
-					</p>
+					<p class="consigne">{consigne.before}<strong>{consigne.tense}</strong>{consigne.after}</p>
 				{/if}
 				<div class="card">
 					<ExerciseText

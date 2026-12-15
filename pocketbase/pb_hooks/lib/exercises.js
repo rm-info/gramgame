@@ -6,6 +6,7 @@
 
 const g = require(`${__hooks}/lib/gram.js`);
 const conj = require(`${__hooks}/lib/conjugaison.js`);
+const temps = require(`${__hooks}/lib/temps.js`);
 
 // ────────────────────────────────────────────────────────────────────────────
 // Utilitaires
@@ -295,10 +296,38 @@ function formatQcmExamples(rule) {
 	);
 }
 
-function callQcm(cfg, rule, req, attemptIdx) {
+// « Retrouver le temps » : temps à faire apparaître (répartis à parts égales).
+const TENSE_QCM = {
+	1: ['present', 'imparfait', 'futur', 'passe_compose'],
+	2: ['present', 'imparfait', 'futur', 'passe_compose', 'passe_simple', 'plus_que_parfait'],
+	3: ['present', 'imparfait', 'futur', 'passe_compose', 'passe_simple', 'plus_que_parfait']
+};
+
+/** Nombre de phrases par temps : { présent: 3, imparfait: 2, … } (libellés du QCM). */
+function tenseQcmPlan(n, grade) {
+	const list = TENSE_QCM[conj.levelTier(grade)] || TENSE_QCM[2];
+	const counts = spread(n, Object.fromEntries(list.map((t) => [temps.TENSE_LABELS[t], 1])));
+	return counts;
+}
+
+// Indice pour reconnaître chaque temps (explication calculée, pas écrite par le LLM).
+const TENSE_CLUE = {
+	present: "c'est le présent : l'action se passe maintenant, le verbe est en un seul mot",
+	imparfait: "terminaison de l'imparfait (-ais, -ait, -ions, -iez, -aient) : c'est l'imparfait",
+	futur: 'on entend le « r » du futur avant la terminaison (-rai, -ras, -ra, -rons, -rez, -ront) : c\'est le futur',
+	conditionnel: 'radical du futur + terminaison de l\'imparfait (-rais, -rait…) : c\'est le conditionnel',
+	passe_simple: 'terminaison du passé simple (-a, -èrent, -it, -irent, -ut, -urent…), le temps du récit : c\'est le passé simple',
+	passe_compose: 'auxiliaire avoir ou être AU PRÉSENT + participe passé : c\'est le passé composé',
+	plus_que_parfait: "auxiliaire avoir ou être À L'IMPARFAIT + participe passé : c'est le plus-que-parfait"
+};
+const TENSE_BY_LABEL = Object.fromEntries(Object.entries(temps.TENSE_LABELS).map(([k, v]) => [v, k]));
+
+function callQcm(cfg, rule, req, attemptIdx, plan) {
 	const c = config(rule);
 	const highlightRule = c.highlight
-		? c.check === 'proche'
+		? c.check === 'tense'
+			? "- Dans chaque phrase, mets entre [[ ]] le verbe conjugué EN ENTIER, sans le sujet ni « ne … pas » : un seul mot pour un temps simple (« Elle [[chantera]] »), l'auxiliaire ET le participe passé pour un temps composé (« Nous [[étions partis]] », « Il [[a mangé]] »). Un seul [[ ]] par phrase, et un seul verbe conjugué dans la phrase. Donne aussi l'infinitif de ce verbe (champ verb)."
+			: c.check === 'proche'
 			? "- Dans chaque phrase, mets entre [[ ]] le verbe conjugué ET, s'il y en a un, l'infinitif qui le suit : « Il [[va partir]] », « Elle [[vient d'arriver]] », « Je [[vais]] à la piscine ». Un seul [[ ]] par phrase, et un seul verbe conjugué dans la phrase."
 			: '- Dans chaque phrase, mets entre [[ ]] le groupe nominal sujet COMPLET (déterminant, nom, adjectifs, compléments du nom) : « [[Le chien de mes voisins]] aboie ». Un seul [[ ]] par phrase. Le sujet ne doit jamais être déjà un pronom.'
 		: '';
@@ -309,7 +338,14 @@ function callQcm(cfg, rule, req, attemptIdx) {
 			: c.check === 'pronom'
 				? `- Varie les sujets : masculin / féminin, singulier / pluriel, sujets composés (« Léa et Tom », « mes cousins et ma tante » → ils), quelques sujets avec « moi » (→ nous) ou « toi » (→ vous), noms propres, compléments du nom (« le chat des voisins » → il).
 - Accorde bien le verbe de la phrase avec le sujet.`
-				: '';
+				: c.check === 'tense' && plan
+					? `- Répartition EXACTE des réponses : ${Object.entries(plan)
+							.filter(([, k]) => k > 0)
+							.map(([label, k]) => `${k} au ${label}`)
+							.join(', ')}.
+- Varie les personnes (je, tu, il, elle, nous, vous, ils, elles, groupes nominaux) et les verbes des trois groupes (être, avoir, aller, faire, prendre, venir, finir, chanter…). Évite les formes qui existent à deux temps : « il finit », « je dis », « tu lis » sont au présent ET au passé simple ; préfère alors le pluriel (« ils finirent ») ou un autre verbe.
+- Mets dans la phrase un indice de temps naturel (hier, demain, autrefois, maintenant, ce jour-là…), mais l'élève doit surtout regarder la forme du verbe.`
+					: '';
 	const retryHint =
 		attemptIdx > 0
 			? "\n\n⚠️ Ta tentative précédente était invalide (mauvais nombre de phrases, réponse hors liste, [[ ]] manquant ou réponse incohérente avec la phrase). Vérifie chaque phrase avant de répondre."
@@ -347,7 +383,8 @@ Réponds UNIQUEMENT en appelant le tool submit_items.`;
 								properties: {
 									prompt: { type: 'string', description: 'La phrase, avec [[ ]] si demandé' },
 									correct: { type: 'string', enum: rule.candidates },
-									explanation: { type: 'string' }
+									explanation: { type: 'string' },
+									verb: { type: 'string', description: 'Infinitif du verbe en [[ ]] (si demandé)' }
 								}
 							}
 						}
@@ -377,7 +414,7 @@ Réponds UNIQUEMENT en appelant le tool submit_items.`;
 	return g.parseToolCall(json);
 }
 
-function validateQcm(out, rule, numItems) {
+function validateQcm(out, rule, numItems, plan) {
 	const fail = (error) => ({ error });
 	const c = config(rule);
 	if (!out || !Array.isArray(out.items)) return fail('Liste de questions manquante.');
@@ -410,14 +447,34 @@ function validateQcm(out, rule, numItems) {
 			const err = checkPronoun(seg || '', correct);
 			if (err) return fail(`« ${stripMarkers(prompt)} » : ${err}`);
 		}
+		let explanation = String(it.explanation || '').trim().slice(0, 300);
+		let verbInf = '';
+		if (c.check === 'tense') {
+			// Le serveur vérifie la forme : verbe connu, temps unique et égal à la réponse.
+			verbInf = g.normalizeWord(it.verb || '');
+			const tense = TENSE_BY_LABEL[correct];
+			if (!verbInf || !conj.conjugate(conj.bare(verbInf))) return fail(`Question ${i + 1} : verbe inconnu « ${it.verb || ''} ».`);
+			const found = temps.analyzeForm(verbInf, seg || '', normalizeTyped);
+			const tenses = found.map((f) => f.tense).filter((x, k, arr) => arr.indexOf(x) === k);
+			if (!tenses.length) return fail(`« ${seg} » n'est pas une forme de « ${verbInf} » reconnue.`);
+			if (tenses.length > 1) return fail(`« ${seg} » existe à plusieurs temps (${tenses.join(', ')}).`);
+			if (tenses[0] !== tense) return fail(`« ${seg} » est au ${temps.TENSE_LABELS[tenses[0]]}, pas au ${correct}.`);
+			explanation = `« ${seg} » (${verbInf}) : ${TENSE_CLUE[tense]}.`;
+		}
 		counts[correct] = (counts[correct] || 0) + 1;
-		blanks.push({
+		const row = {
 			position: i + 1,
 			prompt,
 			correct,
-			explanation: String(it.explanation || '').trim().slice(0, 300),
+			explanation,
 			category: correct
-		});
+		};
+		if (verbInf) row.verb = verbInf;
+		blanks.push(row);
+	}
+	if (plan) {
+		const off = Object.keys(plan).filter((label) => (counts[label] || 0) !== plan[label]);
+		if (off.length) return fail(`Répartition des temps non respectée (${off.map((l) => `${l} : ${counts[l] || 0}/${plan[l]}`).join(', ')}).`);
 	}
 	if (c.balance && numItems >= rule.candidates.length * 2) {
 		const absent = rule.candidates.filter((x) => !counts[x]);
@@ -434,6 +491,7 @@ function qcmConsigne(rule) {
 		return 'Pour chaque phrase, indique si le verbe en surbrillance est au passé proche, au futur proche ou simplement au présent.';
 	}
 	if (c.check === 'pronom') return 'Par quel pronom peut-on remplacer le groupe nominal sujet en surbrillance ?';
+	if (c.check === 'tense') return 'À quel temps est conjugué le verbe en surbrillance ?';
 	return 'Choisis la bonne réponse pour chaque phrase.';
 }
 
@@ -492,10 +550,57 @@ function presentCategory(verb) {
 	return grp === 0 ? 'être / avoir' : GROUP_LABELS[grp];
 }
 
-/** Verbes + personnes imposés par le serveur pour chaque trou (selon le niveau). */
+// Verbes conjugués avec être, pour l'accord du participe passé.
+const ETRE_POOL = {
+	1: ['aller', 'venir', 'partir', 'arriver', 'entrer', 'rester', 'tomber', 'revenir'],
+	2: ['devenir', 'repartir', 'naître', 'mourir', "s'envoler", "s'habiller", "s'endormir", 'se lever', 'se cacher', 'se promener', 'retomber'],
+	3: ["s'enfuir", "s'évanouir", "s'asseoir", "s'écrier", 'parvenir', 'se taire', "s'apercevoir", 'intervenir', 'survenir']
+};
+
+// Révision : temps tirés selon le palier du niveau.
+const REVISION_TENSES = {
+	1: ['present', 'imparfait', 'futur', 'passe_compose'],
+	2: ['present', 'imparfait', 'futur', 'passe_compose', 'passe_simple', 'plus_que_parfait'],
+	3: ['present', 'imparfait', 'futur', 'passe_compose', 'passe_simple', 'plus_que_parfait', 'conditionnel']
+};
+
+/** Temps imposé à chaque trou : config.tense, ou un mélange (config.tenses = 'revision'). */
+function tensesFor(c, n, tier) {
+	if (c.tenses === 'revision') {
+		const list = REVISION_TENSES[tier] || REVISION_TENSES[2];
+		return shuffle(drawN(list, n));
+	}
+	return Array(n).fill(c.tense || 'present');
+}
+
+const GENDER_NUMBER = { m: { s: 'masculin singulier', p: 'masculin pluriel' }, f: { s: 'féminin singulier', p: 'féminin pluriel' } };
+
+/**
+ * Ajoute le temps (et le genre du sujet pour un temps composé avec être, à la
+ * 3e personne) aux couples verbe + personne.
+ */
+function withTenses(list, c, tier) {
+	const ts = tensesFor(c, list.length, tier);
+	return list.map((a, i) => {
+		const tense = ts[i];
+		const out = Object.assign({}, a, { tense });
+		if (temps.COMPOUND[tense] && temps.auxiliary(a.verb) === 'être' && (a.person === '3s' || a.person === '3p')) {
+			out.gender = Math.random() < 0.5 ? 'm' : 'f';
+		}
+		if (c.tenses === 'revision') out.category = temps.TENSE_LABELS[tense];
+		else if (c.pool === 'etre_pp') {
+			const num = /p$/.test(a.person) ? 'p' : 's';
+			out.category = out.gender ? GENDER_NUMBER[out.gender][num] : a.person === '1s' || a.person === '2s' ? 'je / tu' : 'nous / vous';
+		} else if (temps.COMPOUND[tense]) out.category = temps.auxiliary(a.verb) === 'être' ? 'avec être' : 'avec avoir';
+		return out;
+	});
+}
+
+/** Verbes + personnes (+ temps) imposés par le serveur pour chaque trou (selon le niveau). */
 function pickConjAssignments(rule, n, grade, recent) {
 	const c = config(rule);
 	const tier = conj.levelTier(grade);
+	const compound = !!temps.COMPOUND[c.tense] || c.tenses === 'revision';
 	const persons = (weights) => {
 		const counts = spread(n, weights);
 		let list = [];
@@ -518,6 +623,13 @@ function pickConjAssignments(rule, n, grade, recent) {
 		return shuffle(out);
 	};
 
+	if (c.pool === 'etre_pp') {
+		const verbs = shuffle(drawLeveled(ETRE_POOL, n, tier, recent));
+		// Surtout la 3e personne (le genre du sujet compte), un peu de je / nous.
+		const ps = persons({ '3s': 4, '3p': 4, '1s': 1, '1p': 1 });
+		return withTenses(verbs.map((verb, i) => ({ verb, person: ps[i] })), c, tier);
+	}
+
 	if (c.pool === 'eter_eler') {
 		const pool = conj.POOLS.eter_eler;
 		const half = Math.ceil(n / 2);
@@ -530,7 +642,18 @@ function pickConjAssignments(rule, n, grade, recent) {
 	}
 
 	const poolName = c.pool === 'accord' ? 'accord' : 'present';
-	const pool = conj.POOLS[poolName];
+	let pool = conj.POOLS[poolName];
+	if (compound) {
+		// Temps composés : pas de verbe dont l'auxiliaire dépend de la phrase
+		// (« elle est sortie » / « elle a sorti le chien »).
+		const keep = (v) => !temps.AMBIGUOUS_AUX.includes(conj.bare(v));
+		pool = Object.fromEntries(
+			Object.entries(pool).map(([grp, byDiff]) => [
+				grp,
+				Object.fromEntries(Object.entries(byDiff).map(([d, list]) => [d, list.filter(keep)]))
+			])
+		);
+	}
 	const counts = spread(n, { 1: 4, 2: 2, 3: 4 });
 	let verbs = [];
 	for (const k of Object.keys(counts)) verbs = verbs.concat(drawLeveled(pool[k], counts[k], tier, recent));
@@ -545,8 +668,13 @@ function pickConjAssignments(rule, n, grade, recent) {
 			category: ps[i] === '3s' ? 'sujet au singulier' : 'sujet au pluriel'
 		}));
 	}
-	const ps = coveringPersons({ '1s': 1, '2s': 1, '3s': 1, '1p': 1, '2p': 1, '3p': 1 });
-	return verbs.map((verb, i) => ({ verb, person: ps[i], category: presentCategory(verb) }));
+	// Passé simple : temps du récit, surtout à la 3e personne.
+	const weights = c.tense === 'passe_simple'
+		? { '1s': 1, '2s': 1, '3s': 3, '1p': 1, '2p': 1, '3p': 3 }
+		: { '1s': 1, '2s': 1, '3s': 1, '1p': 1, '2p': 1, '3p': 1 };
+	const ps = coveringPersons(weights);
+	const list = verbs.map((verb, i) => ({ verb, person: ps[i], category: presentCategory(verb) }));
+	return c.tense || c.tenses ? withTenses(list, c, tier) : list;
 }
 
 // Pièges d'accord demandés au LLM, selon le palier du niveau.
@@ -575,14 +703,32 @@ const PERSON_HINT = {
 	'3p': '3e personne du pluriel (ils, elles, ou un nom au pluriel)'
 };
 
+// Type de texte selon le temps des trous.
+const TENSE_TEXT = {
+	present: 'un texte narratif AU PRÉSENT',
+	imparfait: "un texte AU PASSÉ où les verbes des trous sont à l'IMPARFAIT (description d'un lieu ou d'un personnage, habitudes d'autrefois, « quand j'étais petit… ») ; les autres verbes peuvent être à l'imparfait ou au passé composé",
+	futur: 'un texte AU FUTUR (projets, prédictions, programme d\'une sortie ou d\'un voyage à venir)',
+	conditionnel: 'un texte où les verbes des trous sont au CONDITIONNEL PRÉSENT (souhaits, rêves, « si j\'étais… je… », politesse)',
+	passe_simple: "un RÉCIT AU PASSÉ (conte, aventure) dont les actions principales sont au PASSÉ SIMPLE ; les descriptions hors des trous peuvent être à l'imparfait",
+	passe_compose: "un récit AU PASSÉ COMPOSÉ (journal, lettre ou message qui raconte une journée, une sortie, un événement récent)",
+	plus_que_parfait: "un récit au passé où les verbes des trous sont au PLUS-QUE-PARFAIT : des actions ANTÉRIEURES à d'autres actions passées (« Quand il arriva, elle était déjà partie. », « Il avait oublié ses clés. ») ; le reste du récit est au passé simple, à l'imparfait ou au passé composé",
+	revision: 'un texte qui MÊLE LES TEMPS : un récit au passé et des dialogues au présent, au futur ou au passé composé ; chaque trou a son temps imposé, et le temps doit être naturel à cet endroit du texte'
+};
+
 function callConj(cfg, rule, req, assignments, attemptIdx) {
 	const c = config(rule);
 	const n = assignments.length;
+	const tensed = !!(c.tense || c.tenses);
+	const compound = assignments.some((a) => temps.COMPOUND[a.tense]);
+	const kindOfText = TENSE_TEXT[c.tenses === 'revision' ? 'revision' : c.tense || 'present'];
 	// Assez de place pour une vraie histoire : environ un trou pour 20 mots.
 	const textLength = Math.min(80 + n * 18, 520);
 	// Lot imposé, mais l'ordre est libre : le LLM place chaque verbe là où il
 	// sert le récit (un ordre imposé donnait une suite de phrases sans lien).
-	const list = assignments.map((a) => `- « ${a.verb} », ${PERSON_HINT[a.person]}`).join('\n');
+	const genderHint = (a) => (a.gender ? `, sujet ${a.gender === 'f' ? 'FÉMININ' : 'MASCULIN'}` : '');
+	const list = assignments
+		.map((a) => `- « ${a.verb} », ${PERSON_HINT[a.person]}${tensed ? `, ${temps.TENSE_AT[a.tense].toUpperCase()}` : ''}${genderHint(a)}`)
+		.join('\n');
 	const focus = c.focus === 'accord' ? ACCORD_FOCUS[conj.levelTier(req.grade_level)] || ACCORD_FOCUS[2] : '';
 	// Conjugaison (pas l'accord, qui travaille justement les groupes nominaux) :
 	// on veut voir tous les pronoms personnels, sans sacrifier la cohérence.
@@ -598,8 +744,8 @@ function callConj(cfg, rule, req, assignments, attemptIdx) {
 	const userPrompt = `NOTION : ${rule.display_name}
 EXPLICATION : ${rule.short_description}
 
-Écris un texte narratif d'environ ${textLength} mots, AU PRÉSENT, sur le thème « ${req.theme} », pour un élève de niveau ${req.grade_level}.
-Il contient exactement ${n} trous. Chaque trou remplace un verbe conjugué au présent de l'indicatif. Voici les ${n} couples verbe + personne IMPOSÉS, chacun à utiliser exactement une fois, DANS L'ORDRE QUE TU VEUX :
+Écris ${kindOfText}, d'environ ${textLength} mots, sur le thème « ${req.theme} », pour un élève de niveau ${req.grade_level}.
+Il contient exactement ${n} trous. Chaque trou remplace un verbe conjugué ${tensed ? 'au temps indiqué' : "au présent de l'indicatif"}. Voici les ${n} ${tensed ? 'verbes avec leur personne et leur temps' : 'couples verbe + personne'} IMPOSÉS, chacun à utiliser exactement une fois, DANS L'ORDRE QUE TU VEUX :
 ${list}
 ${focus}
 
@@ -611,12 +757,13 @@ MÉTHODE (le plus important) :
 5. Relis-toi : si une phrase n'a de sens que pour placer un piège, ou contredit le reste de l'histoire, réécris-la.
 
 RÈGLES DE FORME (très important) :
-- Le marqueur \`{{N}}\` remplace UNIQUEMENT la forme conjuguée du verbe (un seul mot) : le sujet, « ne », le pronom réfléchi (« nous nous {{2}} ») et les pronoms compléments restent écrits dans le texte.
+- Le marqueur \`{{N}}\` remplace UNIQUEMENT la forme conjuguée du verbe : le sujet, « ne », le pronom réfléchi (« nous nous {{2}} ») et les pronoms compléments restent écrits dans le texte.${compound ? `
+- TEMPS COMPOSÉS (passé composé, plus-que-parfait) : le marqueur remplace l'auxiliaire ET le participe passé (« Elle {{3}} au marché. » pour « Elle est allée au marché. »). Pour ces trous : pas de négation autour du verbe, pas d'inversion du sujet (« As-tu… »), pas de pronom complément devant le verbe (le, la, l', les, me, te, nous, vous) et pas de « que » complément (« la pomme qu'il… ») : sinon l'accord du participe passé change. Le sujet a le genre indiqué (« sujet FÉMININ » : elle, elles, Léa, la voisine, les filles…).` : ''}
 - N'écris jamais l'infinitif ni d'indice à côté du marqueur (pas de « {{1}} (jeter) ») : l'affichage l'ajoute.
 - Si le sujet est « je » et que le verbe commence par une voyelle ou un h muet, écris « j'{{N}} » (apostrophe collée au marqueur).
 - Le sujet de chaque trou doit être clairement à la personne demandée.${pronounRule}
 - Numérote les marqueurs {{1}}, {{2}}, … dans l'ordre d'apparition dans le texte.
-- Pour chaque trou, indique le verbe (à l'infinitif, sans « se »), la personne (1s, 2s, 3s, 1p, 2p, 3p) et le sujet tel qu'il est écrit dans le texte.${retryHint}
+- Pour chaque trou, indique le verbe (à l'infinitif, sans « se »), la personne (1s, 2s, 3s, 1p, 2p, 3p)${tensed ? ', le temps' : ''} et le sujet tel qu'il est écrit dans le texte.${retryHint}
 
 Réponds UNIQUEMENT en appelant le tool submit_text.`;
 
@@ -640,7 +787,9 @@ Réponds UNIQUEMENT en appelant le tool submit_text.`;
 									position: { type: 'integer', minimum: 1, maximum: n },
 									verb: { type: 'string' },
 									person: { type: 'string', enum: conj.PERSONS },
-									subject: { type: 'string' }
+									subject: { type: 'string' },
+									tense: { type: 'string', enum: temps.TENSES },
+									gender: { type: 'string', enum: ['m', 'f'] }
 								}
 							}
 						}
@@ -656,7 +805,7 @@ Réponds UNIQUEMENT en appelant le tool submit_text.`;
 			messages: [
 				{
 					role: 'system',
-					content: `Tu es un professeur des écoles expérimenté qui écrit des textes à trous de conjugaison pour des élèves de niveau ${req.grade_level}. Tu respectes scrupuleusement les verbes et personnes imposés.`
+					content: `Tu es un professeur des écoles expérimenté qui écrit des textes à trous de conjugaison pour des élèves de niveau ${req.grade_level}. Tu respectes scrupuleusement les verbes, personnes et temps imposés.`
 				},
 				{ role: 'user', content: userPrompt }
 			],
@@ -670,9 +819,73 @@ Réponds UNIQUEMENT en appelant le tool submit_text.`;
 	return g.parseToolCall(json);
 }
 
+/** Mots qui précèdent le trou (minuscules, apostrophes séparées). */
+function tokensBefore(before) {
+	return String(before)
+		.toLowerCase()
+		.replace(/[’]/g, "'")
+		.replace(/([.;:!?«»"—()\n,])/g, ' . ')
+		.split(/[\s']+/)
+		.filter(Boolean);
+}
+
+const NEGATION_AFTER = /^\s+(pas|jamais|plus|rien|point|guère|personne)\b/i;
+const GENDER_OF_PRONOUN = { il: 'm', ils: 'm', elle: 'f', elles: 'f' };
+const MASC_DET = /^(le|un|ce|cet|mon|ton|son|du|au|notre|votre|leur)$/i;
+const FEM_DET = /^(la|une|cette|ma|ta|sa)$/i;
+
+/**
+ * Temps composés : refuse les constructions où l'accord du participe ou la
+ * place de la réponse deviendraient ambigus. Renvoie un message ou null.
+ */
+function compoundProblem(a, before, after, subject) {
+	if (/^-/.test(after)) return 'sujet inversé autour d\'un temps composé';
+	if (NEGATION_AFTER.test(after) || /\b(ne|n)\s*['’]?\s*$/i.test(before.replace(/\s+(me|m'|te|t'|se|s'|nous|vous)\s*$/i, ' '))) {
+		return 'négation autour d\'un temps composé';
+	}
+	const toks = tokensBefore(before);
+	if (temps.auxiliary(a.verb) === 'avoir') {
+		let i = toks.length - 1;
+		const clitics = [];
+		while (i >= 0 && OBJECT_CLITICS.has(toks[i])) clitics.push(toks[i--]);
+		if (clitics.some((t) => ['le', 'la', 'l', 'les', 'me', 'm', 'te', 't'].includes(t))) return 'pronom complément devant un temps composé avec avoir';
+		const prev = toks[i];
+		if ((prev === 'nous' && a.person !== '1p') || (prev === 'vous' && a.person !== '2p')) return 'pronom complément devant un temps composé avec avoir';
+		if (toks.slice(-3).some((t) => t === 'que' || t === 'qu')) return '« que » complément devant un temps composé avec avoir';
+	} else if (a.gender) {
+		// Genre du sujet : pronom juste avant le trou, ou déterminant du sujet déclaré.
+		let i = toks.length - 1;
+		while (i >= 0 && (OBJECT_CLITICS.has(toks[i]) || toks[i] === 'nous' || toks[i] === 'vous')) i--;
+		const pron = GENDER_OF_PRONOUN[toks[i]];
+		if (pron && pron !== a.gender) return `sujet « ${toks[i]} » alors que le sujet devait être ${a.gender === 'f' ? 'féminin' : 'masculin'}`;
+		const det = String(subject || '').trim().split(/[\s']+/)[0] || '';
+		const detGender = MASC_DET.test(det) ? 'm' : FEM_DET.test(det) ? 'f' : null;
+		if (!pron && detGender && detGender !== a.gender) return `sujet « ${subject} » alors que le sujet devait être ${a.gender === 'f' ? 'féminin' : 'masculin'}`;
+	}
+	return null;
+}
+
+/** Formes acceptées pour un trou (temps, genre ; « on » + être : accord libre). */
+function acceptedForms(a, before) {
+	if (!a.tense || a.tense === 'present') return conj.conjugatePerson(a.verb, a.person);
+	if (temps.COMPOUND[a.tense] && temps.auxiliary(a.verb) === 'être' && a.person === '3s') {
+		const toks = tokensBefore(before);
+		let i = toks.length - 1;
+		while (i >= 0 && OBJECT_CLITICS.has(toks[i])) i--;
+		if (toks[i] === 'on') {
+			const sing = temps.tensePerson(a.verb, a.tense, '3s');
+			const aux = sing[0].split(' ')[0];
+			const pp = temps.participle(a.verb);
+			return sing.concat(['m', 'f'].map((g) => `${aux} ${temps.agree(pp, g, true)}`));
+		}
+	}
+	return temps.tensePerson(a.verb, a.tense, a.person, { gender: a.gender || null });
+}
+
 function validateConj(out, assignments) {
 	const fail = (error) => ({ error });
 	const n = assignments.length;
+	const mixed = new Set(assignments.map((a) => a.tense || 'present')).size > 1;
 	if (!out || typeof out.text !== 'string' || !out.text.trim()) return fail('Texte manquant.');
 	if (!Array.isArray(out.blanks) || out.blanks.length !== n) {
 		return fail(`Nombre de trous : attendu ${n}, reçu ${Array.isArray(out.blanks) ? out.blanks.length : 0}.`);
@@ -688,15 +901,23 @@ function validateConj(out, assignments) {
 		const b = out.blanks.find((x) => x && x.position === pos);
 		if (!b) return fail(`Trou ${pos} non décrit.`);
 		const verb = g.normalizeWord(b.verb).replace(/^(se |s')/, '');
-		// Ordre libre : chaque trou consomme un couple verbe + personne du lot imposé.
-		const k = remaining.findIndex((x) => x.verb === verb && x.person === b.person);
-		if (k < 0) return fail(`Trou ${pos} : « ${b.verb} » (${b.person}) ne fait pas partie des verbes imposés restants.`);
+		// Ordre libre : chaque trou consomme un couple verbe + personne (+ temps) du lot imposé.
+		const k = remaining.findIndex(
+			(x) => conj.bare(x.verb) === verb && x.person === b.person && (!mixed || x.tense === b.tense)
+		);
+		if (k < 0) return fail(`Trou ${pos} : « ${b.verb} » (${b.person}${mixed ? `, ${b.tense}` : ''}) ne fait pas partie des verbes imposés restants.`);
 		const a = remaining.splice(k, 1)[0];
-		const ctx = personFromContext(text.slice(0, idx), text.slice(idx + marker.length), b.subject);
+		const before = text.slice(0, idx);
+		const after = text.slice(idx + marker.length);
+		const ctx = personFromContext(before, after, b.subject);
 		if (ctx && ctx !== a.person) {
 			return fail(`Trou ${pos} : le pronom sujet du texte correspond à ${ctx}, pas à ${a.person}.`);
 		}
-		const accepted = conj.conjugatePerson(a.verb, a.person);
+		if (temps.COMPOUND[a.tense]) {
+			const pb = compoundProblem(a, before, after, b.subject);
+			if (pb) return fail(`Trou ${pos} : ${pb}.`);
+		}
+		const accepted = acceptedForms(a, before);
 		if (!accepted) return fail(`Verbe inconnu du conjugueur : ${a.verb}.`);
 		// Élision oubliée devant une forme qui commence par une voyelle (« le {{3}} »
 		// pour « appellent ») : on répare (« l'{{3}} ») plutôt que de tout regénérer.
@@ -705,7 +926,7 @@ function validateConj(out, assignments) {
 			const start = idx - unelided[2].length - unelided[3].length;
 			text = text.slice(0, start) + unelided[2].slice(0, -1) + "'" + text.slice(idx);
 		}
-		blanks.push({
+		const blank = {
 			position: pos,
 			verb: a.verb,
 			person: a.person,
@@ -713,7 +934,11 @@ function validateConj(out, assignments) {
 			accepted,
 			correct: accepted[0],
 			category: a.category
-		});
+		};
+		if (a.tense && a.tense !== 'present') blank.tense = a.tense;
+		else if (mixed) blank.tense = 'present';
+		if (a.gender) blank.gender = a.gender;
+		blanks.push(blank);
 	}
 	// Pas de marqueur en trop.
 	const extra = (text.match(/\{\{(\d+)\}\}/g) || []).map((m) => Number(m.slice(2, -2))).filter((p) => p < 1 || p > n);
@@ -742,6 +967,7 @@ function generate(cfg, rule, req, logger, ctx) {
 	const MAX_ATTEMPTS = 3;
 	let lastError = '';
 	const assignments = c.generator === 'conj_present' ? pickConjAssignments(rule, req.num_blanks, req.grade_level, recent) : null;
+	const plan = c.check === 'tense' ? tenseQcmPlan(req.num_blanks, req.grade_level) : null;
 
 	for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
 		try {
@@ -751,8 +977,8 @@ function generate(cfg, rule, req, logger, ctx) {
 				if (!v.error) return { text: v.text, blanks: v.blanks };
 				lastError = v.error;
 			} else {
-				const out = callQcm(cfg, rule, req, attempt);
-				const v = validateQcm(out, rule, req.num_blanks);
+				const out = callQcm(cfg, rule, req, attempt, plan);
+				const v = validateQcm(out, rule, req.num_blanks, plan);
 				if (!v.error) return { text: qcmConsigne(rule), blanks: v.blanks };
 				lastError = v.error;
 			}
@@ -778,6 +1004,7 @@ function generate(cfg, rule, req, logger, ctx) {
  * - sinon → la règle d'orthographe qui s'applique (ou le tableau du verbe).
  */
 function explainTypedError(b, given) {
+	if (b.tense && b.tense !== 'present') return explainTenseError(b, given);
 	const persons = given ? conj.personsOfForm(b.verb, given, normalizeTyped) : [];
 	if (persons.length && !persons.includes(b.person)) {
 		const as = persons.map((p) => `« ${conj.PERSON_SHORT[p]} »`).join(' ou ');
@@ -789,9 +1016,35 @@ function explainTypedError(b, given) {
 	return conj.explainForm(b.verb, b.person);
 }
 
+/**
+ * Erreur à un autre temps que le présent : bonne forme d'un autre temps, bonne
+ * forme d'une autre personne, participe mal accordé, sinon la règle du temps.
+ */
+function explainTenseError(b, given) {
+	const expected = temps.TENSE_LABELS[b.tense];
+	const rule = temps.explainTense(b.verb, b.tense, b.person, { gender: b.gender || null });
+	if (!given) return rule;
+	const found = temps.analyzeForm(b.verb, given, normalizeTyped);
+	if (found.length && !found.some((f) => f.tense === b.tense)) {
+		const the = /^[aeiouéè]/.test(expected) ? `l'${expected}` : `le ${expected}`;
+		return `« ${given.trim()} » est le verbe ${temps.TENSE_AT[found[0].tense]}. Ici, il faut ${the} : ${b.correct}. ${rule}`;
+	}
+	if (found.length && !found.some((f) => f.person === b.person)) {
+		const as = found.map((f) => `« ${conj.PERSON_SHORT[f.person]} »`).filter((x, i, arr) => arr.indexOf(x) === i).join(' ou ');
+		const subject = b.subject && !/^(je|j'|tu|il|elle|on|nous|vous|ils|elles)$/i.test(b.subject.trim()) ? `le sujet « ${b.subject} »` : 'le sujet';
+		return `« ${given.trim()} » est la bonne forme pour ${as}. Ici, ${subject} est à la ${conj.PERSON_NAMES[b.person]} (${conj.PERSON_SHORT[b.person]}) : ${b.correct}.`;
+	}
+	if (temps.COMPOUND[b.tense] && found.length) {
+		// Bon temps, bonne personne, mauvais accord du participe (avec être).
+		const subject = b.subject ? ` « ${b.subject} »` : '';
+		return `Avec être, le participe passé s'accorde avec le sujet${subject} (${b.gender === 'f' ? 'féminin' : b.gender === 'm' ? 'masculin' : 'genre'}${/p$/.test(b.person) ? ' pluriel' : ' singulier'}) : ${b.correct}.`;
+	}
+	return rule;
+}
+
 /** Normalisation d'une réponse tapée : casse, apostrophes, ponctuation finale. */
 function normalizeTyped(s) {
-	return g.normalizeWord(s).replace(/[.,;:!?]+$/, '').trim();
+	return g.normalizeWord(s).replace(/[.,;:!?]+$/, '').replace(/\s+/g, ' ').trim();
 }
 
 function grade(ruleType, exercise, responses) {
@@ -856,6 +1109,8 @@ module.exports = {
 	pickConjAssignments,
 	validateConj,
 	validateQcm,
+	tenseQcmPlan,
+	compoundProblem,
 	generateVerbGroups,
 	buildGroupSentence,
 	explainTypedError
